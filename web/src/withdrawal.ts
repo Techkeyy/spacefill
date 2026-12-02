@@ -13,7 +13,7 @@ import { base, bridgeAbi, deskAbi, erc20Abi, eth, gameAbi, passerAbi, portalAbi,
 import { DESK_ADDRESS, L1_MESSENGER, L2_MESSAGE_PASSER, PORTAL, REACTIVE_ADDRESS } from "./config";
 
 const L2_MESSENGER = "0x4200000000000000000000000000000000000007";
-const MAX_RELAY_BYTES = 1024;
+const MAX_RELAY_BYTES = 768;
 const MIN_PLAIN_ETH = 1_000_000_000_000_000n; // 0.001 ETH
 
 export type WTx = { nonce: bigint; sender: Address; target: Address; value: bigint; gasLimit: bigint; data: Hex };

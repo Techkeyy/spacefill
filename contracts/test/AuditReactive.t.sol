@@ -204,12 +204,12 @@ contract AuditReactiveTest is Test {
         assertEq(r.getJob(_hash(later)).attempts, 1, "later job dispatched");
     }
 
-    /// Worst case: a tick with 4 dispatches of 1024-byte relays plus the rest of the entry budget.
+    /// Worst case: a tick with 4 dispatches of 768-byte relays plus the rest of the entry budget.
     function test_audit_worstCaseTick_gas() public {
         vm.etch(SYSTEM, address(new CheapSystem()).code);
         for (uint256 i; i < 80; i++) {
             WithdrawalTransaction memory w = _relay(30_000 + i);
-            w.data = new bytes(1024);
+            w.data = new bytes(768);
             _react(_adoptedLog(w));
         }
         vm.warp(block.timestamp + 600);
@@ -218,7 +218,7 @@ contract AuditReactiveTest is Test {
             uint256 used = _cronGas();
             if (used > maxUsed) maxUsed = used;
         }
-        console.log("worst-case tick gas (4 dispatches, 1024-byte data):", maxUsed);
+        console.log("worst-case tick gas (4 dispatches, 768-byte data):", maxUsed);
         assertLt(maxUsed, 900_000);
     }
 
@@ -261,24 +261,24 @@ contract AuditReactiveTest is Test {
         assertEq(r.getJob(_hash(w)).attempts, 1, "new job dispatched");
     }
 
-    /// Messenger relays: 1024 bytes of data is tracked under the cap, 1025 is ignored.
+    /// Messenger relays: 768 bytes of data is tracked under the cap, 769 is ignored.
     function test_audit_messengerSpam_boundedAndFiltered() public {
-        WithdrawalTransaction memory ok1024 = _relay(70_000);
-        ok1024.data = new bytes(1024);
-        for (uint256 i; i < 1024; i++) ok1024.data[i] = 0x11;
-        IReactive.LogRecord memory l = _passedLog(ok1024);
+        WithdrawalTransaction memory ok768 = _relay(70_000);
+        ok768.data = new bytes(768);
+        for (uint256 i; i < 768; i++) ok768.data[i] = 0x11;
+        IReactive.LogRecord memory l = _passedLog(ok768);
         vm.cool(address(r));
         vm.prank(SYSTEM);
         uint256 g = gasleft();
         (bool ok,) = address(r).call{ gas: 900_000 }(abi.encodeCall(r.react, (l)));
         uint256 used = g - gasleft();
-        console.log("1024-byte relay track gas:", used);
+        console.log("768-byte relay track gas:", used);
         assertTrue(ok);
         assertLt(used, 900_000);
-        assertEq(uint8(r.getJob(_hash(ok1024)).status), uint8(SpacefillReactive.Status.Seen));
+        assertEq(uint8(r.getJob(_hash(ok768)).status), uint8(SpacefillReactive.Status.Seen));
 
         WithdrawalTransaction memory big = _relay(70_001);
-        big.data = new bytes(1025);
+        big.data = new bytes(769);
         _react(_passedLog(big));
         assertEq(uint8(r.getJob(_hash(big)).status), uint8(SpacefillReactive.Status.None));
 

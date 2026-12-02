@@ -162,9 +162,9 @@ contract SpacefillDeskForkTest is Test {
         w.sender = address(0xBAD);
         assertFalse(desk.inScope(w), "relay from the wrong L2 sender");
         w = _real();
-        w.data = new bytes(1025);
+        w.data = new bytes(769);
         assertFalse(desk.inScope(w), "oversized relay");
-        w.data = new bytes(1024);
+        w.data = new bytes(768);
         assertTrue(desk.inScope(w), "max-size relay");
         w = _real();
         w.target = makeAddr("eoa");

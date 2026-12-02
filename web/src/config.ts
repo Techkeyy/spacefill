@@ -1,9 +1,9 @@
 import type { Address } from "viem";
 
 // Fill these after deploy. While they are null the page shows a "not deployed yet" state.
-export const DESK_ADDRESS: Address | null = null;
-export const REACTIVE_ADDRESS: Address | null = null;
-export const DESK_DEPLOY_BLOCK: bigint | null = null;
+export const DESK_ADDRESS: Address | null = "0x0df8B4C33b88dfB65d1cc62F70198Ee83BA406bB";
+export const REACTIVE_ADDRESS: Address | null = "0x7C358BFE8F1AC4E4d2F89F62383BBcE13BDa0A0F";
+export const DESK_DEPLOY_BLOCK: bigint | null = 12259036n;
 
 // Fixed facts (see orders/01-contracts.md).
 export const PORTAL: Address = "0x49f53e41452C74589E85cA1677426Ba426459e85";

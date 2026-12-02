@@ -1,6 +1,6 @@
 # Spacefill — director.md
 
-**STATUS (2026-12-02): BUILDING — COMPONENT PROVEN on fork (Desk lands a real stranger withdrawal; reactive unit-tested; 31/31). Not deployed: waiting for owner to fund deployer. Audit done → order 03 fixes in progress. Page (order 02) built, reads live chain; Rescue untested until deploy.**
+**STATUS (2026-12-02 21:30 UTC): BUILDING — CORE OUTCOME PROVEN ON TESTNET (stranger 2 ETH withdrawal landed via full Reactive loop, 5 tx hashes below). Next: README+CI+public repo, design polish, owner UAT via page, own withdrawal for automatic path (needs more Sepolia ETH), video.**
 
 Hackathon: Reactive Omni Buildathon (DoraHacks). Deadline **2026-12-05 20:00 UTC**. Track: Set It and Forget It.
 Research: `Desktop/skill/idea-research/reactive-omni-buildathon-idea-research.md` (run 2, idea was named Landfall, renamed Spacefill by owner 2026-12-02).
@@ -12,6 +12,22 @@ Deployer (testnet only, key in gitignored `.env`): `0xa7495FaEbA4fB367972dC83485
 - Commit at checkpoints without asking; scan for secrets first; **never add Claude as co-author**.
 - Owner does any purchase / faucet captcha / mainnet spend. Testnet only unless owner says otherwise.
 - Keep this file's STATUS line in the same commit as any log entry that changes the picture.
+
+## Deployments (testnet, 2026-12-02)
+- SpacefillReactive (Lasna 5318007): `0x7C358BFE8F1AC4E4d2F89F62383BBcE13BDa0A0F` — tx `0xdf92101f…5d72`, funded 3 lREACT, cron = Cron1000 (~17 min; chosen to fit budget), grace 0.
+- SpacefillDesk (Sepolia): `0x0df8B4C33b88dfB65d1cc62F70198Ee83BA406bB` — tx `0xea07ed9d…91e6`, block 12259036, pool 0.005 ETH (Sepolia gas price ~10 wei, so callbacks cost ~nothing).
+- setDesk tx `0xbbec65f4…c3ce` (subscribed Adopted + Skipped).
+- Faucet: 0.04 Sepolia ETH → 4.2 lREACT (tx `0x1f9430d3…89f0`).
+- Budget: Lasna base fee 100 gwei, extra gas 100k → ~0.016 lREACT per idle tick → Cron1000 ≈ 1.4 lREACT/day. 3 lREACT ≈ 2 days. Ask owner for more Sepolia ETH before 2026-12-04.
+
+## CORE OUTCOME PROVEN (L4, testnet) — 2026-12-02 21:15–21:23 UTC
+Stranger's Base Sepolia withdrawal `0x0d455b25…2005` (2 ETH messenger relay, proven Nov, never finalized) → recipient `0xe49d0d8c…175e` balance 0.055004 → **2.055004 ETH**.
+1. Sepolia `Desk.adopt` — `0x5e0662b5c1b244cb2d623d8e4867681ac2f647dd074dc4c524824dc954315667` (sent by deployer via cast; same call the page makes)
+2. Lasna react: Tracked + Scheduled — `0x4c426ae465775ec3b1379d83eddb1fac28333613983456f5ce79e3d7ed559fdd`
+3. Lasna cron react: Dispatched (callback requested) — `0x0789fea81a2146d4ef59735105a1ed193721439258f34ba160ba5327f70c5f69`
+4. Sepolia callback via proxy `0xAa14…23b4` (Reactive signer `0xf9f6…14b0`): portal WithdrawalFinalized(success=true) + Desk `Landed(..., delivered=true)` — `0xfec9f57a4ec402a86d527bbaf251aca21f3de80e10de6abde7ad33b88d8f01c7` (gas 567,734)
+5. Lasna react on WithdrawalFinalized: Closed(reason 1) — `0x76e420514f2d395effa7a1134dfac2cdb3c00c86e76bbb05a0e2242258e78fb3`
+Day-1 checks 1, 2 PASS (events from Sepolia reach Lasna; callback carries a real tuple, gas fine, payload fine). Check 4 (retry/debt) still to observe live. Base Sepolia origin (MessagePassed) not yet observed live — needs a withdrawal after deploy.
 
 ## Phase 1 — DEFINE
 

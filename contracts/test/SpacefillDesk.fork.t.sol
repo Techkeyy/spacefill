@@ -35,7 +35,7 @@ contract SpacefillDeskForkTest is Test {
         uint256 gasLimit,
         bytes data
     );
-    event Landed(bytes32 indexed hash, address target, uint256 value);
+    event Landed(bytes32 indexed hash, address target, uint256 value, bool delivered);
     event AlreadyLanded(bytes32 indexed hash);
     event Skipped(bytes32 indexed hash);
     event NotYet(bytes32 indexed hash, bytes reason);
@@ -75,7 +75,7 @@ contract SpacefillDeskForkTest is Test {
         uint256 before_ = RECIPIENT.balance;
         uint256 deskBefore = address(desk).balance;
         vm.expectEmit(true, false, false, true, address(desk));
-        emit Landed(HASH, L1_MESSENGER, w.value);
+        emit Landed(HASH, L1_MESSENGER, w.value, true);
         vm.prank(PROXY);
         uint256 g = gasleft();
         desk.land(reactive, w);
@@ -159,9 +159,21 @@ contract SpacefillDeskForkTest is Test {
     function test_inScope_rules() public {
         WithdrawalTransaction memory w = _real();
         assertTrue(desk.inScope(w), "messenger relay");
+        w.sender = address(0xBAD);
+        assertFalse(desk.inScope(w), "relay from the wrong L2 sender");
+        w = _real();
+        w.data = new bytes(1025);
+        assertFalse(desk.inScope(w), "oversized relay");
+        w.data = new bytes(1024);
+        assertTrue(desk.inScope(w), "max-size relay");
+        w = _real();
         w.target = makeAddr("eoa");
         w.data = "";
         assertTrue(desk.inScope(w), "plain ETH to EOA");
+        w.value = 1;
+        assertFalse(desk.inScope(w), "dust");
+        w.value = 0.001 ether;
+        assertTrue(desk.inScope(w), "minimum plain ETH");
         w.target = PORTAL;
         assertFalse(desk.inScope(w), "plain ETH to contract");
         w.target = makeAddr("delegated");
@@ -235,11 +247,34 @@ contract SpacefillDeskForkTest is Test {
 
         uint256 before_ = RECIPIENT.balance;
         vm.expectEmit(true, false, false, true, address(d));
-        emit Landed(HASH, L1_MESSENGER, w.value);
+        emit Landed(HASH, L1_MESSENGER, w.value, true);
         vm.prank(PROXY);
         (bool ok,) = address(d).call{ gas: cb.gasLimit - 200_000 }(payload); // proxy withholds _extraGas 150k + _maxChargeGas 50k
         assertTrue(ok);
         assertTrue(IOptimismPortal(PORTAL).finalizedWithdrawals(HASH));
         assertEq(RECIPIENT.balance - before_, w.value);
+    }
+}
+
+contract SpacefillDeskDebtTest is Test {
+    function test_topUp_paysDebt_andNeverReverts() public {
+        address payable proxy = payable(makeAddr("proxy"));
+        SpacefillDesk d = new SpacefillDesk(IPayable(proxy), makeAddr("rvm"), address(1), address(2));
+        vm.mockCall(proxy, abi.encodeCall(IPayable.debt, (address(d))), abi.encode(0.1 ether));
+        vm.deal(address(this), 1 ether);
+
+        (bool ok,) = address(d).call{ value: 0.05 ether }(""); // balance < debt: just tops up
+        assertTrue(ok);
+        assertEq(address(d).balance, 0.05 ether);
+        assertEq(proxy.balance, 0);
+
+        (ok,) = address(d).call{ value: 0.2 ether }(""); // balance >= debt: pays it
+        assertTrue(ok);
+        assertEq(proxy.balance, 0.1 ether);
+        assertEq(address(d).balance, 0.15 ether);
+
+        vm.mockCallRevert(proxy, abi.encodeCall(IPayable.debt, (address(d))), "boom");
+        (ok,) = address(d).call{ value: 0.01 ether }(""); // debt() reverting must not break top-ups
+        assertTrue(ok);
     }
 }

@@ -22,12 +22,13 @@ contract SpacefillReactiveTest is Test {
     uint256 constant MESSAGE_PASSED_TOPIC = 0x02a52367d10742d8032712c1bb8e0144ff1ec5ffda1ed7d70bb05a2744955054;
     uint256 constant PROVEN_TOPIC = 0x798f9f13695f8f045aa5f80ed8efebb695f3c7fe65da381969f2f28bf3c60b97;
     uint256 constant FINALIZED_TOPIC = 0xdb5c7652857aa163daadd670e116628fb42e869d8ac4251ef8971d9e5727df1b;
+    uint256 constant SKIPPED_TOPIC = uint256(keccak256("Skipped(bytes32)"));
     uint256 constant ADOPTED_TOPIC =
         uint256(keccak256("Adopted(bytes32,address,uint256,address,address,uint256,uint256,bytes)"));
     uint64 constant GRACE = 120;
 
     event Tracked(bytes32 indexed hash);
-    event Dispatched(bytes32 indexed hash, uint8 attempts);
+    event Dispatched(bytes32 indexed hash, uint32 attempts);
     event Closed(bytes32 indexed hash, uint256 reason);
 
     SpacefillReactive r;
@@ -116,7 +117,7 @@ contract SpacefillReactiveTest is Test {
     // ---- tests ----
 
     function test_constructor_subscriptions() public view {
-        assertEq(sys.subCount(), 5); // passed, proven, finalized, cron (constructor) + adopted (setDesk)
+        assertEq(sys.subCount(), 6); // passed, proven, finalized, cron (constructor) + adopted, skipped (setDesk)
         assertEq(sys.subAt(0).chainId, L2);
         assertEq(sys.subAt(0).emitter, L2_PASSER);
         assertEq(sys.subAt(0).topic0, MESSAGE_PASSED_TOPIC);
@@ -126,6 +127,9 @@ contract SpacefillReactiveTest is Test {
         assertEq(sys.subAt(3).topic0, CRON_TOPIC);
         assertEq(sys.subAt(4).emitter, desk);
         assertEq(sys.subAt(4).chainId, L1);
+        assertEq(sys.subAt(4).topic0, ADOPTED_TOPIC);
+        assertEq(sys.subAt(5).emitter, desk);
+        assertEq(sys.subAt(5).topic0, SKIPPED_TOPIC);
     }
 
     function test_setDesk_ownerOnly_once() public {
@@ -201,7 +205,10 @@ contract SpacefillReactiveTest is Test {
         vm.warp(block.timestamp + 30);
         _react(_passedLog(a));
         assertEq(uint8(_status(h)), uint8(SpacefillReactive.Status.Scheduled));
-        assertEq(r.getJob(h).readyAt, block.timestamp);
+        assertEq(r.getJob(h).readyAt, block.timestamp + GRACE);
+        _cron();
+        assertEq(sys.callbackCount(), 0);
+        vm.warp(block.timestamp + GRACE);
         _cron();
         assertEq(sys.callbackCount(), 1);
     }
@@ -227,7 +234,7 @@ contract SpacefillReactiveTest is Test {
         ISystemContract.CallbackConfiguration_V_1_0 memory cb = sys.callbackAt(0);
         assertEq(cb.chainId, L1);
         assertEq(cb.recipient, desk);
-        assertEq(cb.gasLimit, 703_174); // max(400k, 200k + 350k)
+        assertEq(uint256(cb.gasLimit), 806_451);
         assertEq(bytes4(cb.payload), SpacefillDesk.land.selector);
 
         bytes memory args = new bytes(cb.payload.length - 4);
@@ -251,8 +258,8 @@ contract SpacefillReactiveTest is Test {
         _react(_adoptedLog(desk, a));
         _react(_adoptedLog(desk, b));
         _cron();
-        assertEq(sys.callbackAt(0).gasLimit, 500_010);
-        assertEq(sys.callbackAt(1).gasLimit, 1_515_873);
+        assertEq(sys.callbackAt(0).gasLimit, 600_010);
+        assertEq(uint256(sys.callbackAt(1).gasLimit), 1_632_258);
     }
 
     function test_retryBackoff_reschedules() public {
@@ -279,7 +286,7 @@ contract SpacefillReactiveTest is Test {
         _react(_adoptedLog(desk, a));
         for (uint8 i = 1; i <= 8; i++) {
             _cron();
-            uint256 expected = 600 << (i - 1);
+            uint256 expected = uint256(600) * (2 ** (i - 1));
             if (expected > 6 hours) expected = 6 hours;
             assertEq(r.getJob(h).readyAt, block.timestamp + expected);
             vm.warp(block.timestamp + expected);
@@ -368,25 +375,66 @@ contract SpacefillReactiveTest is Test {
         assertEq(sys.callbackCount(), 10);
     }
 
-    function test_gaveUp_afterTenAttempts() public {
+    function test_retriesForever_neverGivesUp() public {
         WithdrawalTransaction memory a = _plainEth(1);
         bytes32 h = _hash(a);
         _react(_adoptedLog(desk, a));
-        for (uint8 i = 1; i <= 9; i++) {
+        for (uint32 i = 1; i <= 30; i++) {
             _cron();
             assertEq(sys.callbackCount(), i);
+            assertEq(r.getJob(h).attempts, i);
+            assertEq(uint8(_status(h)), uint8(SpacefillReactive.Status.Scheduled));
+            assertLe(r.getJob(h).readyAt - block.timestamp, 6 hours);
             vm.warp(block.timestamp + 6 hours);
         }
+    }
+
+    function test_skipped_fromDesk_closesJob() public {
+        WithdrawalTransaction memory a = _plainEth(1);
+        bytes32 h = _hash(a);
+        _react(_adoptedLog(desk, a));
+        _cron();
+        IReactive.LogRecord memory l = _l1Log(address(0xBAD), SKIPPED_TOPIC, h);
+        _react(l); // not from the desk
+        assertEq(uint8(_status(h)), uint8(SpacefillReactive.Status.Scheduled));
+        l.contractAddress = desk;
         vm.expectEmit(true, false, false, true, address(r));
         emit Closed(h, 2);
-        _cron();
-        assertEq(sys.callbackCount(), 10);
+        _react(l);
         assertEq(uint8(_status(h)), uint8(SpacefillReactive.Status.Closed));
-        assertEq(r.getJob(h).attempts, 10);
-
-        vm.warp(block.timestamp + 7 days);
+        vm.warp(block.timestamp + 1 days);
         _cron();
-        assertEq(sys.callbackCount(), 10);
+        assertEq(sys.callbackCount(), 1);
+    }
+
+    function test_adoptSpam_afterDispatch_ignored() public {
+        WithdrawalTransaction memory a = _plainEth(1);
+        _react(_adoptedLog(desk, a));
+        _cron();
+        assertEq(sys.callbackCount(), 1);
+        for (uint256 i; i < 10; i++) {
+            _react(_adoptedLog(desk, a));
+            _cron();
+        }
+        assertEq(sys.callbackCount(), 1);
+    }
+
+    function test_messagePassed_spamFilter() public {
+        WithdrawalTransaction memory dust = _plainEth(1);
+        dust.value = 1;
+        _react(_passedLog(dust));
+        assertEq(uint8(_status(_hash(dust))), uint8(SpacefillReactive.Status.None));
+
+        WithdrawalTransaction memory min = _plainEth(2);
+        min.value = 0.001 ether;
+        _react(_passedLog(min));
+        assertEq(uint8(_status(_hash(min))), uint8(SpacefillReactive.Status.Seen));
+
+        // Sender is not the L2 messenger.
+        WithdrawalTransaction memory forgedRelay = _relay(3);
+        forgedRelay.sender = address(0xBAD);
+        _react(_passedLog(forgedRelay));
+        assertEq(uint8(_status(_hash(forgedRelay))), uint8(SpacefillReactive.Status.None));
     }
 
     function test_cron_afterLongIdle_catchesUp() public {

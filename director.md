@@ -1,6 +1,6 @@
 # Spacefill — director.md
 
-**STATUS (2026-12-02): BUILDING — PHASE 2 FEASIBILITY (day-1 checks). Core path not yet proven.**
+**STATUS (2026-12-02): BUILDING — COMPONENT PROVEN on fork (Desk lands a real stranger withdrawal; reactive unit-tested; 31/31). Not deployed: waiting for owner to fund deployer. Audit done → order 03 fixes in progress. Page (order 02) built, reads live chain; Rescue untested until deploy.**
 
 Hackathon: Reactive Omni Buildathon (DoraHacks). Deadline **2026-12-05 20:00 UTC**. Track: Set It and Forget It.
 Research: `Desktop/skill/idea-research/reactive-omni-buildathon-idea-research.md` (run 2, idea was named Landfall, renamed Spacefill by owner 2026-12-02).
@@ -89,3 +89,7 @@ LATER: prove automation (needs off-chain proof).
 
 ## Log
 - 2026-12-02: read master director + all local skills. Created repo, deployer key. Owner renamed project to Spacefill. Reactive docs research done (facts above). Timing finding → two-path demo strategy. Order 01 (contracts + tests) issued to Sonnet builder. Waiting on owner to fund deployer.
+- 2026-12-02: Order 01 delivered. Director review: rerun 31/31. Fixed callback gas (proxy withholds ~200k; now gasLimit·64/63 + 500k, e2e test runs under the real forwarded budget) and MAX_PER_TICK 6→4 (mock stores payloads, so test gas overstates; measure on Lasna). Libs moved to git submodules (reactive-lib-omni v0.1.0). Commit 9af379e. Fork evidence: stranger withdrawal 0xa6f7177f (1.49999475 ETH messenger relay) → land gas ~304k → Landed, recipient +1.49999475 ETH, Desk balance unchanged. Payload 772 bytes.
+- 2026-12-02: Audit (critical-bug + audit skills, Opus): no theft/forged-finalize path; 4 HIGH liveness bugs (tick can brick >900k gas; re-prove griefer blocks land; give-up after ~28h is permanent; adopt spam skips backoff), 3 MEDIUM (L2 spam drains lREACT; callback gas misses a 63/64 step; top-up doesn't clear debt), 5 LOW (Landed while relay failed; scope looser than reactive; >1040-byte data silently dropped; wasted Skipped retries; proof-before-message skips grace). Order 03 issued to builder fixing all (no give-up; closes only on Finalized/Skipped; bounded tick; submitter scan; MIN 0.001 ETH plain, data ≤1024; gas L+L/31+600k; receive pays debt; Landed(...,delivered)).
+- 2026-12-02: Order 02 page delivered (web/, Vite+React+viem, no backend). Director checked in browser: real stranger prove tx shows truthful journey (Ready to finish). Stuck scan: **171 proven-not-finalized Base Sepolia withdrawals over 14 days** (295 proven, 172 finalized) → strong headline. Visual design is plain; polish pass after function. Added web/pnpm-workspace.yaml (was resolving via home-dir workspace).
+- 2026-12-02 (earlier): Opus reviewer running critical-bug + audit skills on contracts (pre-deploy gate). Order 02 (page) issued to Sonnet.

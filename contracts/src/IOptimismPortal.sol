@@ -23,3 +23,8 @@ interface IOptimismPortal {
 
     function proofSubmitters(bytes32 withdrawalHash_, uint256 index_) external view returns (address);
 }
+
+/// @notice The slice of the L1 CrossDomainMessenger that Spacefill reads.
+interface IL1Messenger {
+    function successfulMessages(bytes32 messageHash_) external view returns (bool);
+}

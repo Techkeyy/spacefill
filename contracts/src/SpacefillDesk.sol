@@ -3,7 +3,8 @@ pragma solidity ^0.8.29;
 
 import { AbstractCallback } from "reactive-lib-omni/base/AbstractCallback.sol";
 import { IPayable } from "reactive-lib-omni/interfaces/IPayable.sol";
-import { IOptimismPortal, WithdrawalTransaction } from "./IOptimismPortal.sol";
+import { IOptimismPortal, IL1Messenger, WithdrawalTransaction } from "./IOptimismPortal.sol";
+import { L2_MESSENGER, MIN_PLAIN_VALUE, MAX_DATA } from "./SpacefillRules.sol";
 
 /// @title SpacefillDesk
 /// @notice L1 (Sepolia) callback target that finalizes proven OP-stack withdrawals on behalf of their owners.
@@ -27,7 +28,7 @@ contract SpacefillDesk is AbstractCallback {
         uint256 gasLimit,
         bytes data
     );
-    event Landed(bytes32 indexed hash, address target, uint256 value);
+    event Landed(bytes32 indexed hash, address target, uint256 value, bool delivered);
     event AlreadyLanded(bytes32 indexed hash);
     event Skipped(bytes32 indexed hash);
     event NotYet(bytes32 indexed hash, bytes reason);
@@ -42,9 +43,15 @@ contract SpacefillDesk is AbstractCallback {
         l1Messenger = l1Messenger_;
     }
 
-    /// @notice Sponsor pool top-up.
+    /// @notice Sponsor pool top-up. Also settles any outstanding callback debt; never reverts because of it.
     receive() external payable override {
         emit ToppedUp(msg.sender, msg.value);
+        try _SERVICE_PROVIDER.debt(address(this)) returns (uint256 owed) {
+            if (owed > 0 && address(this).balance >= owed) {
+                (bool ok,) = payable(address(_SERVICE_PROVIDER)).call{ value: owed }("");
+                ok; // a failed payment is retried on the next top-up or by coverDebt()
+            }
+        } catch { }
     }
 
     /// @notice Pay any outstanding callback debt to the proxy out of the sponsor pool.
@@ -80,25 +87,58 @@ contract SpacefillDesk is AbstractCallback {
             emit NotYet(hash, "");
             return;
         }
-        address prover = portal.proofSubmitters(hash, n - 1);
 
-        try portal.checkWithdrawal(hash, prover) {}
-        catch (bytes memory reason) {
-            emit NotYet(hash, reason);
+        // Anyone can re-prove, so the newest submitter may not be finalizable yet. Try the newest, then the
+        // oldest, then walk down from the second newest; at most 5 distinct candidates.
+        uint256[5] memory candidates;
+        uint256 count;
+        candidates[count++] = n - 1;
+        if (n > 1) candidates[count++] = 0;
+        for (uint256 i = n - 1; i > 1 && count < 5; i--) {
+            candidates[count++] = i - 1;
+        }
+
+        address prover;
+        bool found;
+        bytes memory lastReason;
+        for (uint256 i; i < count && !found; i++) {
+            address candidate = portal.proofSubmitters(hash, candidates[i]);
+            try portal.checkWithdrawal(hash, candidate) {
+                prover = candidate;
+                found = true;
+            } catch (bytes memory reason) {
+                lastReason = reason;
+            }
+        }
+        if (!found) {
+            emit NotYet(hash, lastReason);
             return;
         }
 
         try portal.finalizeWithdrawalTransactionExternalProof(wtx, prover) {
-            emit Landed(hash, wtx.target, wtx.value);
+            emit Landed(hash, wtx.target, wtx.value, _delivered(wtx));
         } catch (bytes memory reason) {
             emit Blocked(hash, reason);
         }
     }
 
-    /// @notice Messenger relays are replayable on failure, so finalizing them is always safe. Plain ETH to a
-    ///         code-less account is safe too (EIP-7702 delegated EOAs have code and are excluded).
+    /// @dev Plain ETH is paid by the portal itself. A messenger relay can fail and be replayed later, so ask the
+    ///      messenger whether the message (v1 hash = keccak256 of the relayMessage calldata) actually succeeded.
+    function _delivered(WithdrawalTransaction calldata wtx) internal view returns (bool) {
+        if (wtx.target != l1Messenger) return true;
+        try IL1Messenger(l1Messenger).successfulMessages(keccak256(wtx.data)) returns (bool ok) {
+            return ok;
+        } catch {
+            return false;
+        }
+    }
+
+    /// @notice In scope: a relay from the L2 messenger to the L1 messenger with bounded data (a failed relay is
+    ///         replayable, so finalizing is safe), or plain ETH of a meaningful amount to a code-less account
+    ///         (EIP-7702-delegated EOAs have code and are excluded).
     function inScope(WithdrawalTransaction calldata wtx) public view returns (bool) {
-        return wtx.target == l1Messenger || (wtx.data.length == 0 && wtx.target.code.length == 0);
+        if (wtx.target == l1Messenger) return wtx.sender == L2_MESSENGER && wtx.data.length <= MAX_DATA;
+        return wtx.data.length == 0 && wtx.target.code.length == 0 && wtx.value >= MIN_PLAIN_VALUE;
     }
 
     function hashOf(WithdrawalTransaction calldata wtx) public pure returns (bytes32) {

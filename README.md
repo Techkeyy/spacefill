@@ -28,6 +28,19 @@ Withdrawal hash `0x0d455b25a2f0e7f6320eb255afb3d704e16f8d600e6ca4beaafc87756c152
 
 Step 1 was sent by my deployer wallet with `cast`, because I had no other way to trigger it from a script. The page calls the same function. Steps 2 to 5 involved no key of mine: a Reactive contract and a callback.
 
+## More live rescues, and the retry path on chain
+
+After the first rescue I adopted four more strangers' stuck withdrawals. Each row links the Desk event the Reactive callback produced.
+
+| Withdrawal | Amount | Adopt | What the callback did |
+|---|---|---|---|
+| `0x638d9a7a…6597` | 50 ETH | [`0x8b7bc99a…c792`](https://sepolia.etherscan.io/tx/0x8b7bc99af99b588f101e782e14dfc4ee6d7d93321f71fdf6dc47a9c30bc5c792) | **Landed**, delivered to the recipient: [`0x5f810b5c…e08e`](https://sepolia.etherscan.io/tx/0x5f810b5c263ac99a2160ee56a09d9140dc897ccea7ac7a7800ee414f71c2e08e) |
+| `0x7a404e7f…3f3d` | 50 ETH | [`0x002e4617…0d45`](https://sepolia.etherscan.io/tx/0x002e461754338d2af395017ef7d37e109b981838a4f41f592b107b66623c0d45) | **NotYet**: the bridge checkpoint has not settled, so Spacefill backs off and retries: [`0x8895b39f…a3be`](https://sepolia.etherscan.io/tx/0x8895b39fd6241db69ea2d2e05652da5eab6319199915190de81b9909475fa3be) |
+| `0x92143428…305e` | 293 ETH | [`0xbd2456c8…9749`](https://sepolia.etherscan.io/tx/0xbd2456c818cae198f9ea10a686a12af54c87003f3ea213535fee941b16b99749) | **NotYet**, retrying: [`0x32e55b51…6442`](https://sepolia.etherscan.io/tx/0x32e55b5156d813e3044bf9a7f7476a35eba558e28261130e8bc4daa527616442) |
+| `0x32d214dd…5c9a` | 120 ETH | [`0x33a5c8c6…21ed`](https://sepolia.etherscan.io/tx/0x33a5c8c69928a3d4469d9f8aa1f14642b311bc9cd7dbb5285ad869ed0c7c21ed) | **NotYet**, retrying: [`0x997c1454…e7be`](https://sepolia.etherscan.io/tx/0x997c1454225af9196f864b13ec328e2396b05f03566e2a7c2779106007fee7be) |
+
+The three NotYet rows land by themselves once their checkpoints settle, with no further action from anyone. Open any of them on [spacefill.vercel.app](https://spacefill.vercel.app) to see where it stands right now.
+
 ## Deployed addresses (testnet only)
 
 | Contract | Chain | Address |

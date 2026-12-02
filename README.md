@@ -10,7 +10,7 @@
 
 Withdrawing from Base to Ethereum is four steps: start, prove, wait, finalize. People do the first two, then forget the last. On Base mainnet, 712 withdrawals proven more than 3 days ago are still not finalized, and the median one has waited 39 days. Nothing in the official flow brings anyone back.
 
-**What Spacefill did about it:** a stranger's 2 ETH Base Sepolia withdrawal, proven in November and never finalized, was finished by Spacefill with nobody asking it to. The recipient's balance went from 0.055004 to 2.055004 ETH. Spacefill's contract on the Reactive Network (Lasna) heard the withdrawal on Base Sepolia and its proof on Sepolia, a cron tick fired, and a Reactive callback called the Desk on Sepolia, which finalized it.
+**What Spacefill did about it:** a stranger's 2 ETH Base Sepolia withdrawal, proven in November and never finalized, was rescued with one `adopt` call (anyone can send it; the page's Rescue button sends the same call). Everything after that ran with no key and no server: Spacefill's contract on the Reactive Network (Lasna) heard the `Adopted` event from Sepolia, scheduled the job, a cron tick fired, and a Reactive callback called the Desk on Sepolia, which finalized it. The recipient's balance went from 0.055004 to 2.055004 ETH. New withdrawals need no `adopt` at all: the contract also subscribes to `MessagePassed` on Base Sepolia and the proof event on Sepolia.
 
 Built for the Reactive Omni Buildathon, track "Set It and Forget It".
 
@@ -44,7 +44,7 @@ The Reactive contract was deployed with the Cron1000 topic (about one tick every
 | Measurement | Result | How to recompute |
 |---|---|---|
 | Base mainnet, last 120 days: withdrawals proven more than 3 days ago and never finalized | **712**, median 39 days stuck; the oldest sit at the edge of the 120-day scan window (about 118 days) | `python census/stuck.py <ethereum-mainnet-rpc> 0x49048044D57e1C92A77f79988d21Fa8fAF74E97e 120 5000 stuck.json` (the portal lives on Ethereum; the output file has one row per stuck withdrawal, and `census/base_main.json` is my saved copy of it). Ages: `python census/ages.py <ethereum-mainnet-rpc> census/base_main.json 1796205600` (snapshot taken 2026-12-02 10:00 UTC) |
-| Base Sepolia, last 14 days: proven and not finalized (any age) | **171** (295 proven, 172 finalized) at 2026-12-02 20:16 UTC | `cd web && node scripts/stuck.mjs 14`, which rewrites `web/public/stuck.json`; the count is the length of `entries` |
+| Base Sepolia, last 14 days: proven and not finalized (any age) | **171** (295 proven, 172 finalized) at 2026-12-02 20:16 UTC | `cd web && node scripts/stuck.mjs 14`, which rewrites `web/public/stuck.json`; the count is the length of `entries`. The live page shows fewer as people finish them |
 | Base Sepolia, last 30 days: proven more than 3 days ago and not finalized | 92 | `python census/stuck.py <sepolia-rpc> 0x49f53e41452C74589E85cA1677426Ba426459e85 30 5000 stuck.json` (`census/base_sep.json`) |
 
 Two things I checked on a sample, using `census/value.py` and `census/simfin.py` (finalize simulated with `eth_call` from a stranger's address):

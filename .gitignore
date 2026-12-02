@@ -7,3 +7,5 @@ broadcast/*/31337/
 node_modules/
 .vercel
 dist/
+director.md
+orders/

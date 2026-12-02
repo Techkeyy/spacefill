@@ -55,7 +55,7 @@ export function ProofLedger({ desk, stuck }: { desk: DeskData; stuck: StuckData 
         </div>
       </dl>
       <p className="first">
-        <a href={openLink(FIRST_RESCUE)}>See the first live rescue: a stranger's 2 ETH withdrawal, finished automatically</a>
+        <a href={openLink(FIRST_RESCUE)}>See the first live rescue: a stranger's 2 ETH withdrawal, rescued with one click and finished by Spacefill</a>
       </p>
     </aside>
   );
@@ -363,7 +363,7 @@ export function Limits() {
       <ul>
         <li>It does not prove withdrawals. Proving stays with you, on the official bridge.</li>
         <li>
-          It skips kinds it cannot finish safely. Only standard bridge messages up to 1 KB, and plain ETH of at least 0.001 ETH to ordinary
+          It skips kinds it cannot finish safely. Only standard bridge messages up to 768 bytes, and plain ETH of at least 0.001 ETH to ordinary
           wallets, are finished automatically.
         </li>
         <li>It is a testnet product for now. Nothing here touches real money.</li>

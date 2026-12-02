@@ -144,7 +144,7 @@ export default function Journey({ resolved, meaning, status, statusError, landed
           {!deployed && <p>Spacefill is not deployed yet, so nothing is tracking this withdrawal.</p>}
           {s && !s.inScope && (
             <p>
-              Spacefill skips this one. It only finishes standard bridge messages (small ones, up to 1 KB) and plain ETH of at
+              Spacefill skips this one. It only finishes standard bridge messages (up to 768 bytes) and plain ETH of at
               least 0.001 ETH sent to ordinary wallets. Finishing other kinds at the wrong moment can lose them, and tiny
               amounts would cost more to finish than they are worth.
             </p>

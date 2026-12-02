@@ -28,6 +28,20 @@ Withdrawal hash `0x0d455b25a2f0e7f6320eb255afb3d704e16f8d600e6ca4beaafc87756c152
 
 Step 1 was sent by my deployer wallet with `cast`, because I had no other way to trigger it from a script. The page calls the same function. Steps 2 to 5 involved no key of mine: a Reactive contract and a callback.
 
+## The automatic path, live: no adopt, no button
+
+Two withdrawals of my own, started on Base Sepolia after deploy. Nobody told Spacefill about them: it heard each one on Base Sepolia, heard its proof on Sepolia, and scheduled the finish by itself.
+
+| Step | Plain ETH (0.002) | Standard bridge (0.003) |
+|---|---|---|
+| Withdrawal starts on Base Sepolia | [`0xa9219057…e88d`](https://sepolia.basescan.org/tx/0xa9219057611d904b285cd975f9b354eeaabdad57e5de14a2461a1bb5f421e88d) | [`0x4dc8579c…949c`](https://sepolia.basescan.org/tx/0x4dc8579caf205d66d382e9d944d00ffcb3d133bd1cc893b2989fab407b62949c) |
+| Reactive hears `MessagePassed`: `Tracked` | [`0x41611491…0061`](https://lasna.reactscan.net/tx/0x416114916f5e99ba4351d9ad645d3b7200c68f54eff47a3328ce9d2538830061) | [`0x8f3751eb…6da0`](https://lasna.reactscan.net/tx/0x8f3751eb0803006dca253b4fe378cb5418828e957ea5444251bb7aa87f1d6da0) |
+| Proven on Sepolia (`scripts/prove.mjs`) | [`0x4659daf3…4f3c`](https://sepolia.etherscan.io/tx/0x4659daf3efd8bd39fea4b046cb607a42abfcedb1b36b458669ac2bd346494f3c) | [`0x4000396c…7d20`](https://sepolia.etherscan.io/tx/0x4000396c03298ad68c672230e5c2269969c4bf751eba76613b77879ba3907d20) |
+| Reactive hears the proof: `Scheduled` | [`0xa0cf6bdd…5db9`](https://lasna.reactscan.net/tx/0xa0cf6bdda3971e62529ea2ca6b5191a788260db1cb2290c352dc658bd7f45db9) | [`0xe489163d…ab41`](https://lasna.reactscan.net/tx/0xe489163d23e4451e13f0be8aaeca6378bef4db4277a3bcc45df088cc3ec0ab41) |
+| Finalize by callback | pending: Base Sepolia's checkpoint (game 31671, created 2026-12-02 23:23 UTC) settles about 120 hours later, around 2026-12-07 | same |
+
+Until then Spacefill retries on its backoff and gets `NotYet` back from the bridge. When the checkpoint settles, the next retry lands it. I'll add the landing hashes here when they happen.
+
 ## More live rescues, and the retry path on chain
 
 After the first rescue I adopted four more strangers' stuck withdrawals. Each row links the Desk event the Reactive callback produced.

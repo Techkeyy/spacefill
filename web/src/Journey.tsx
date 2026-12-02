@@ -8,10 +8,10 @@ import type { Landed, Meaning, Resolved, Status } from "./withdrawal";
 
 type StepState = "done" | "current" | "todo" | "warn";
 
-function Step({ state, title, children }: { state: StepState; title: string; children?: ReactNode }) {
+function Step({ state, title, children, ours }: { state: StepState; title: string; children?: ReactNode; ours?: boolean }) {
   const label = { done: "Done", current: "In progress", todo: "Not yet", warn: "Needs attention" }[state];
   return (
-    <li className={`step ${state}`}>
+    <li className={`step ${state}${ours ? " ours" : ""}`}>
       <span className="marker" aria-hidden="true" />
       <div className="step-body">
         <h3>
@@ -42,10 +42,12 @@ type Props = {
   statusError: string | null;
   landed: Landed | null;
   landedLooked: boolean;
+  proveTx: Hex | null;
+  adoptedTx: Hex | null;
   onChanged: () => void;
 };
 
-export default function Journey({ resolved, meaning, status, statusError, landed, landedLooked, onChanged }: Props) {
+export default function Journey({ resolved, meaning, status, statusError, landed, landedLooked, proveTx, adoptedTx, onChanged }: Props) {
   const { wtx, hash, origin } = resolved;
   const s = status;
   const deployed = !!DESK_ADDRESS && !!REACTIVE_ADDRESS;
@@ -65,8 +67,11 @@ export default function Journey({ resolved, meaning, status, statusError, landed
     tone = "bad";
   } else if (s) {
     if (s.finalized) {
-      headline = "Landed";
-      sub = "The funds were paid out to the recipient by the bridge.";
+      const us = !!landed?.bySpacefill;
+      headline = us ? "Finished by Spacefill" : "Landed";
+      sub = us
+        ? "Nobody had to come back for it. The funds were paid out to the recipient by the bridge."
+        : "The funds were paid out to the recipient by the bridge.";
       tone = "ok";
     } else if (!s.proven) {
       headline = "Not proven yet";
@@ -132,10 +137,10 @@ export default function Journey({ resolved, meaning, status, statusError, landed
           </p>
         </Step>
 
-        <ProvenStep s={s} origin={origin} now={now} />
+        <ProvenStep s={s} proveTx={proveTx} now={now} />
         <WindowStep s={s} now={now} />
 
-        <Step state={stepSpacefill(s, deployed)} title="Spacefill">
+        <Step state={stepSpacefill(s, deployed)} title="Spacefill" ours>
           {!deployed && <p>Spacefill is not deployed yet, so nothing is tracking this withdrawal.</p>}
           {s && !s.inScope && (
             <p>
@@ -145,19 +150,27 @@ export default function Journey({ resolved, meaning, status, statusError, landed
             </p>
           )}
           {deployed && s?.inScope && <SpacefillText s={s} />}
+          {adoptedTx && (
+            <p className="muted">
+              Rescue requested. <Ext href={txUrl("sepolia", adoptedTx)}>View the rescue transaction</Ext>
+            </p>
+          )}
           {!s && <p className="muted">Checking...</p>}
         </Step>
 
-        <Step state={s?.finalized ? "done" : "todo"} title="Landed">
+        <Step state={s?.finalized ? "done" : "todo"} title="Landed" ours={!!landed?.bySpacefill}>
           {s?.finalized ? (
             landed ? (
               <>
                 <p>
                   {landed.success ? "Paid out to the recipient." : "Finished, but the bridge message is waiting to be replayed."}{" "}
-                  {landed.bySpacefill ? "Spacefill finished it." : "Someone else finished it."}
+                  {landed.bySpacefill ? <strong className="credit">Finished by Spacefill.</strong> : "Someone else finished it."}
                 </p>
                 <p className="muted">
-                  Ethereum block {landed.block.toString()}. <Ext href={txUrl("sepolia", landed.txHash)}>View the finishing transaction</Ext>
+                  Ethereum block {landed.block.toString()}.{" "}
+                  <Ext href={txUrl("sepolia", landed.txHash)}>
+                    {landed.bySpacefill ? "View the Spacefill Desk transaction (Landed)" : "View the finishing transaction"}
+                  </Ext>
                 </p>
               </>
             ) : landedLooked ? (
@@ -207,7 +220,7 @@ function Meaningful({ m, wtx }: { m: Meaning; wtx: { value: bigint; target: stri
   );
 }
 
-function ProvenStep({ s, origin, now }: { s: Status | null; origin: Resolved["origin"]; now: number }) {
+function ProvenStep({ s, proveTx, now }: { s: Status | null; proveTx: Hex | null; now: number }) {
   if (!s) return <Step state="todo" title="Proven on Ethereum"><p className="muted">Checking...</p></Step>;
   if (!s.proven) {
     return (
@@ -233,7 +246,7 @@ function ProvenStep({ s, origin, now }: { s: Status | null; origin: Resolved["or
       </p>
       <p className="muted">
         {s.proofCount} proof{s.proofCount === 1 ? "" : "s"} on record.{" "}
-        {origin.kind === "prove" && <Ext href={txUrl("sepolia", origin.txHash)}>View the prove transaction</Ext>}
+        {proveTx && <Ext href={txUrl("sepolia", proveTx)}>View the prove transaction</Ext>}
       </p>
     </Step>
   );
@@ -299,7 +312,7 @@ function SpacefillText({ s }: { s: Status }) {
     return (
       <p>
         {s.proven && !s.finalized
-          ? "Not tracked. Spacefill has not seen this withdrawal, so nobody is finishing it. You can rescue it below."
+          ? "Not tracked. Spacefill has not seen this withdrawal, so nobody is finishing it. You can rescue it above."
           : "Not tracked yet."}
       </p>
     );

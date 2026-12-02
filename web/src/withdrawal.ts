@@ -10,7 +10,7 @@ import {
   type Hex,
 } from "viem";
 import { base, bridgeAbi, deskAbi, erc20Abi, eth, gameAbi, passerAbi, portalAbi, reactive, reactiveAbi } from "./chain";
-import { DESK_ADDRESS, L1_MESSENGER, L2_MESSAGE_PASSER, PORTAL, REACTIVE_ADDRESS } from "./config";
+import { DESK_ADDRESS, DESK_DEPLOY_BLOCK, L1_MESSENGER, L2_MESSAGE_PASSER, PORTAL, REACTIVE_ADDRESS } from "./config";
 
 const L2_MESSENGER = "0x4200000000000000000000000000000000000007";
 const MAX_RELAY_BYTES = 768;
@@ -277,6 +277,43 @@ export async function findLanded(hash: Hex, approxProvenAt?: number): Promise<La
       }
       return { txHash: hit.transactionHash, block: hit.blockNumber, success: hit.args.success ?? true, bySpacefill };
     }
+  }
+  return null;
+}
+
+// ---------- Transactions that belong to the journey ----------
+
+const PROVEN_EVENT = parseAbiItem("event WithdrawalProven(bytes32 indexed withdrawalHash, address indexed from, address indexed to)");
+const ADOPTED_EVENT = parseAbiItem("event Adopted(bytes32 indexed hash, address indexed by, uint256 nonce, address sender, address target, uint256 value, uint256 gasLimit, bytes data)");
+
+/** The Sepolia transaction that proved this withdrawal, found near the time the bridge says it was proven. */
+export async function findProveTx(hash: Hex, provenAt: number): Promise<Hex | null> {
+  const head = await eth.getBlockNumber();
+  const est = head - BigInt(Math.max(0, Math.floor((Math.floor(Date.now() / 1000) - provenAt) / 12)));
+  const lo = est > 3000n ? est - 3000n : 0n;
+  const hi = est + 3000n > head ? head : est + 3000n;
+  const mid = lo + (hi - lo) / 2n;
+  const parts = await Promise.all(
+    [[lo, mid], [mid + 1n, hi]].map(([fromBlock, toBlock]) =>
+      eth.getLogs({ address: PORTAL, event: PROVEN_EVENT, args: { withdrawalHash: hash }, fromBlock, toBlock }),
+    ),
+  );
+  return parts.flat()[0]?.transactionHash ?? null;
+}
+
+/** The Sepolia transaction where someone asked Spacefill to rescue this withdrawal, if anyone did. */
+export async function findAdopted(hash: Hex): Promise<Hex | null> {
+  if (!DESK_ADDRESS || DESK_DEPLOY_BLOCK == null) return null;
+  const head = await eth.getBlockNumber();
+  const CH = 5000n;
+  const ranges: [bigint, bigint][] = [];
+  for (let from = DESK_DEPLOY_BLOCK; from <= head && ranges.length < 80; from += CH) ranges.push([from, from + CH - 1n > head ? head : from + CH - 1n]);
+  for (let i = 0; i < ranges.length; i += 4) {
+    const batch = await Promise.all(
+      ranges.slice(i, i + 4).map(([fromBlock, toBlock]) => eth.getLogs({ address: DESK_ADDRESS!, event: ADOPTED_EVENT, args: { hash }, fromBlock, toBlock })),
+    );
+    const hit = batch.flat()[0];
+    if (hit) return hit.transactionHash;
   }
   return null;
 }

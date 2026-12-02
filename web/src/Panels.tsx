@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatEther, parseEther, type Hex } from "viem";
 import { eth } from "./chain";
-import { DESK_ADDRESS, DESK_DEPLOY_BLOCK, POLL_MS } from "./config";
-import { checkFinalized, loadStuck, readFeed, readPool, type FeedItem, type Pool, type StuckFile } from "./desk";
-import { addrUrl, fmtTime, short, txUrl } from "./util";
+import { DESK_ADDRESS, POLL_MS } from "./config";
+import { readPool, type Pool } from "./desk";
+import { addrUrl, short, txUrl } from "./util";
 import { topUp, WalletError } from "./wallet";
 
 export const openLink = (w: string) => `?w=${w}`;
@@ -59,9 +59,9 @@ export function PoolPanel() {
   }
 
   return (
-    <section aria-labelledby="pool-h" className="panel">
-      <h2 id="pool-h">Sponsor pool</h2>
-      <p className="lede">Pays the gas to finish withdrawals. Anyone can top it up.</p>
+    <section aria-labelledby="pool-h" className="block">
+      <h2 id="pool-h">Gas pool</h2>
+      <p className="lede">Pays the gas for finishing withdrawals. Anyone can top it up.</p>
       {!DESK_ADDRESS ? (
         <NotDeployed what="The pool balance" />
       ) : err && !pool ? (
@@ -70,7 +70,7 @@ export function PoolPanel() {
         <p className="muted">Reading the pool...</p>
       ) : (
         <>
-          <p className="big">
+          <p className="big num">
             {Number(formatEther(pool.balance)).toLocaleString(undefined, { maximumFractionDigits: 4 })} <span>ETH</span>
           </p>
           {pool.debt > 0n && (
@@ -97,139 +97,6 @@ export function PoolPanel() {
             )}
             {st.k === "error" && <p role="alert" className="error">{st.msg}</p>}
           </div>
-        </>
-      )}
-    </section>
-  );
-}
-
-// ---------- Live feed ----------
-
-const feedText: Record<FeedItem["kind"], string> = {
-  Adopted: "Rescued by a visitor",
-  Landed: "Landed by Spacefill",
-  Blocked: "Blocked by the recipient's wallet",
-  NotYet: "Tried too early, will retry",
-};
-
-export function FeedPanel() {
-  const [items, setItems] = useState<FeedItem[] | null>(null);
-  const [err, setErr] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      setItems(await readFeed());
-      setErr(false);
-    } catch {
-      setErr(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!DESK_ADDRESS || DESK_DEPLOY_BLOCK == null) return;
-    void load();
-    const t = setInterval(load, POLL_MS * 4);
-    return () => clearInterval(t);
-  }, [load]);
-
-  return (
-    <section aria-labelledby="feed-h" className="panel wide">
-      <h2 id="feed-h">Recent activity</h2>
-      {!DESK_ADDRESS || DESK_DEPLOY_BLOCK == null ? (
-        <NotDeployed what="Recent rescues and landings" />
-      ) : err && !items ? (
-        <p className="error">Could not read recent activity right now. It will retry.</p>
-      ) : !items ? (
-        <p className="muted">Reading recent activity...</p>
-      ) : items.length === 0 ? (
-        <p className="muted">Nothing yet in roughly the last week. Rescues and landings appear here as they happen.</p>
-      ) : (
-        <ul className="feed">
-          {items.map((i) => (
-            <li key={`${i.txHash}-${i.logIndex}`}>
-              <span className={`tag ${i.kind}`}>{feedText[i.kind]}</span>
-              <a href={openLink(i.hash)} title={i.hash}>
-                <code>{short(i.hash, 10, 6)}</code>
-              </a>
-              {i.value != null && i.value > 0n && <span className="muted">{formatEther(i.value)} ETH</span>}
-              {i.kind === "Landed" && i.delivered === false && (
-                <span className="warn">Finished, but the bridge message is waiting to be replayed</span>
-              )}
-              <a className="muted" href={txUrl("sepolia", i.txHash)} target="_blank" rel="noreferrer">
-                transaction
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-// ---------- Stuck right now ----------
-
-export function StuckPanel() {
-  const [file, setFile] = useState<StuckFile | null>(null);
-  const [live, setLive] = useState<Record<string, boolean> | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [all, setAll] = useState(false);
-
-  useEffect(() => {
-    let off = false;
-    (async () => {
-      try {
-        const f = await loadStuck();
-        if (off) return;
-        setFile(f);
-        const map = await checkFinalized(f.entries.map((e) => e.hash));
-        if (!off) setLive(map);
-      } catch {
-        if (!off) setErr("Could not load the list of stuck withdrawals.");
-      }
-    })();
-    return () => {
-      off = true;
-    };
-  }, []);
-
-  const open = file && live ? file.entries.filter((e) => live[e.hash] === false) : [];
-  const shown = all ? open : open.slice(0, 8);
-
-  return (
-    <section aria-labelledby="stuck-h" className="panel wide">
-      <h2 id="stuck-h">Stuck right now</h2>
-      <p className="lede">Proven withdrawals on Base Sepolia that nobody has finished. Open one to see its status and rescue it.</p>
-      {err ? (
-        <p className="error">{err}</p>
-      ) : !file ? (
-        <p className="muted">Loading the snapshot...</p>
-      ) : !live ? (
-        <p className="muted">Checking each withdrawal live...</p>
-      ) : open.length === 0 ? (
-        <p className="muted">Everything in the snapshot has been finished. Nothing is stuck there right now.</p>
-      ) : (
-        <>
-          <ul className="feed">
-            {shown.map((e) => (
-              <li key={e.hash}>
-                <a href={openLink(e.proveTx)} title={e.hash}>
-                  <code>{short(e.hash, 10, 6)}</code>
-                </a>
-                <span className="muted">proven {fmtTime(e.provedAt)}</span>
-                <a className="btn small" href={openLink(e.proveTx)}>
-                  Open
-                </a>
-              </li>
-            ))}
-          </ul>
-          {open.length > shown.length && (
-            <button className="btn" onClick={() => setAll(true)}>
-              Show all {open.length}
-            </button>
-          )}
-          <p className="muted">
-            Snapshot from {fmtTime(file.generatedAt)} covering the last {file.days} days. Whether each one is finished is checked live now.
-          </p>
         </>
       )}
     </section>

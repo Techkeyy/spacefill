@@ -33,7 +33,7 @@ Day-1 checks 1, 2 PASS (events from Sepolia reach Lasna; callback carries a real
 
 **Product:** Spacefill finishes forgotten OP-stack bridge withdrawals for everyone, automatically.
 **Intended user:** anyone who withdrew from Base to Ethereum through the official bridge (people with large amounts, tokens fast bridges don't carry, apps/treasuries) and forgot or can't be bothered to come back for the final step.
-**Core problem:** withdrawals need start → prove → wait → finalize. People forget finalize; funds sit in the bridge. Base mainnet census (Aug–Nov 2026): 712 proven-not-finalized older than 3 days, median 37 days stuck.
+**Core problem:** withdrawals need start → prove → wait → finalize. People forget finalize; funds sit in the bridge. Base mainnet census (Aug–Nov 2026): 712 proven-not-finalized older than 3 days, median 39 days stuck (recomputed from block timestamps with census/ages.py; earlier 37-day figure was a block-count estimate).
 **Core promise:** once your withdrawal is proven and matured, Spacefill finalizes it; funds land in your own wallet. No signup, no bot, no server.
 
 **Core Outcome:** "Spacefill is only genuinely working when a real proven withdrawal that nobody asked Spacefill about *lands in its recipient's wallet* on L1 because a Reactive callback finalized it."

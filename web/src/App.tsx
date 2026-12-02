@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { Hex } from "viem";
 import Journey from "./Journey";
-import { FeedPanel, PoolPanel, StuckPanel } from "./Panels";
+import { PoolPanel } from "./Panels";
+import { FeedPanel, Footer, HowItWorks, Limits, ProofLedger, Rail, StuckPanel } from "./Sections";
+import { useDesk, useStuck } from "./data";
 import { DESK_ADDRESS, POLL_MS, REACTIVE_ADDRESS } from "./config";
 import { isHash } from "./util";
-import { describe, findLanded, readStatus, resolveInput, UserError, type Landed, type Meaning, type Resolved, type Status } from "./withdrawal";
+import { describe, findAdopted, findLanded, findProveTx, readStatus, resolveInput, UserError, type Landed, type Meaning, type Resolved, type Status } from "./withdrawal";
 
 const readParam = () => new URLSearchParams(window.location.search).get("w")?.trim() ?? "";
 
@@ -36,6 +38,9 @@ function useWithdrawal(w: string) {
   const [statusError, setStatusError] = useState<string | null>(null);
   const [landed, setLanded] = useState<Landed | null>(null);
   const [landedLooked, setLandedLooked] = useState(false);
+  const [proveTx, setProveTx] = useState<Hex | null>(null);
+  const [adoptedTx, setAdoptedTx] = useState<Hex | null>(null);
+  const linksFor = useRef<string | null>(null);
   const resolvedRef = useRef<Resolved | null>(null);
   const finalizedRef = useRef(false);
 
@@ -47,6 +52,12 @@ function useWithdrawal(w: string) {
       if (resolvedRef.current !== r) return;
       setStatus(s);
       setStatusError(null);
+      if (linksFor.current !== r.hash) {
+        linksFor.current = r.hash;
+        if (r.origin.kind === "prove") setProveTx(r.origin.txHash);
+        else if (s.provenAt) findProveTx(r.hash, s.provenAt).then((t) => resolvedRef.current === r && setProveTx(t)).catch(() => undefined);
+        findAdopted(r.hash).then((t) => resolvedRef.current === r && setAdoptedTx(t)).catch(() => undefined);
+      }
       if (s.finalized && !finalizedRef.current) {
         finalizedRef.current = true;
         findLanded(r.hash, s.provenAt)
@@ -68,6 +79,9 @@ function useWithdrawal(w: string) {
     setStatusError(null);
     setLanded(null);
     setLandedLooked(false);
+    setProveTx(null);
+    setAdoptedTx(null);
+    linksFor.current = null;
     if (!w) {
       setLoad({ k: "idle" });
       return;
@@ -102,7 +116,7 @@ function useWithdrawal(w: string) {
     return () => clearInterval(t);
   }, [load.k, status?.finalized, refresh]);
 
-  return { load, meaning, status, statusError, landed, landedLooked, refresh };
+  return { load, meaning, status, statusError, landed, landedLooked, proveTx, adoptedTx, refresh };
 }
 
 export default function App() {
@@ -110,6 +124,8 @@ export default function App() {
   const [text, setText] = useState(w);
   useEffect(() => setText(w), [w]);
   const wd = useWithdrawal(w);
+  const desk = useDesk();
+  const stuck = useStuck();
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -117,56 +133,68 @@ export default function App() {
   };
 
   const deployed = !!DESK_ADDRESS && !!REACTIVE_ADDRESS;
+  const showing = wd.load.k === "ready" || wd.load.k === "resolving";
 
   return (
     <>
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
       <header className="top">
         <div className="wrap">
           <a className="brand" href="/" onClick={(e) => { e.preventDefault(); go(""); setText(""); }}>
+            <span className="mark" aria-hidden="true" />
             Spacefill
           </a>
           <span className="net">Testnet: Base Sepolia to Ethereum Sepolia</span>
+          <a className="gh" href="https://github.com/Techkeyy/spacefill" target="_blank" rel="noreferrer">
+            GitHub
+          </a>
         </div>
       </header>
 
-      <main className="wrap">
-        <section className="intro" aria-labelledby="h1">
-          <h1 id="h1">Spacefill finishes forgotten Base withdrawals for you.</h1>
-          <p className="lede">
-            Reactive Network watches the bridge and finishes the last step when it is ready. No signup, no server. Funds go
-            straight from the bridge to the owner.
-          </p>
-        </section>
+      <main id="main" className="wrap">
+        <section className="hero" aria-labelledby="h1">
+          <div className="hero-copy">
+            <h1 id="h1">Spacefill finishes the last step of your Base withdrawal.</h1>
+            <p className="lede">
+              Withdrawals from Base need a final step that people forget, so the funds sit in the bridge. Spacefill finishes it for you, paid
+              straight from the bridge to the owner.
+            </p>
 
-        {!deployed && (
-          <p className="notice" role="status">
-            Spacefill is not deployed yet. You can already look up any withdrawal and read its true status. Rescue, the
-            sponsor pool and recent activity switch on after deploy.
-          </p>
-        )}
+            {!deployed && (
+              <p className="notice" role="status">
+                Spacefill is not deployed yet. You can already look up any withdrawal and read its true status. Rescue, the gas pool and recent
+                activity switch on after deploy.
+              </p>
+            )}
 
-        <form className="finder" onSubmit={submit}>
-          <label htmlFor="w">Paste a withdrawal</label>
-          <div className="row">
-            <input
-              id="w"
-              name="w"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="0x... (Base Sepolia withdrawal transaction, or the Sepolia prove transaction)"
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              aria-describedby="w-help"
-            />
-            <button className="btn primary" type="submit" disabled={wd.load.k === "resolving" || !text.trim()}>
-              {wd.load.k === "resolving" ? "Looking it up..." : "Check status"}
-            </button>
+            <form className="finder" onSubmit={submit}>
+              <label htmlFor="w">Paste a withdrawal</label>
+              <div className="row">
+                <input
+                  id="w"
+                  name="w"
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder="0x... transaction hash"
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  aria-describedby="w-help"
+                />
+                <button className="btn primary" type="submit" disabled={wd.load.k === "resolving" || !text.trim()}>
+                  {wd.load.k === "resolving" ? "Looking it up..." : "Check status"}
+                </button>
+              </div>
+              <p id="w-help" className="muted">
+                The Base Sepolia withdrawal or the Sepolia prove transaction both work. The link is shareable, so you can send it to the person
+                who is waiting.
+              </p>
+            </form>
           </div>
-          <p id="w-help" className="muted">
-            Either transaction hash works. The link is shareable, so you can send it to the person who is waiting.
-          </p>
-        </form>
+          <ProofLedger desk={desk} stuck={stuck} />
+        </section>
 
         {wd.load.k === "error" && (
           <p className="error box" role="alert">
@@ -186,37 +214,23 @@ export default function App() {
             statusError={wd.statusError}
             landed={wd.landed}
             landedLooked={wd.landedLooked}
+            proveTx={wd.proveTx}
+            adoptedTx={wd.adoptedTx}
             onChanged={wd.refresh}
           />
         )}
 
-        {wd.load.k !== "ready" && wd.load.k !== "resolving" && (
-          <section className="how" aria-labelledby="how-h">
-            <h2 id="how-h">How a withdrawal gets stuck</h2>
-            <ol>
-              <li>You start a withdrawal on Base.</li>
-              <li>You prove it on Ethereum. This step stays yours.</li>
-              <li>You wait for the bridge safety window.</li>
-              <li>Someone has to press finish. People forget, and the funds sit in the bridge. Spacefill presses it.</li>
-            </ol>
-          </section>
-        )}
+        {!showing && <Rail />}
 
+        <StuckPanel stuck={stuck} />
+        <FeedPanel desk={desk} />
+        <HowItWorks />
         <div className="grid">
-          <StuckPanel />
           <PoolPanel />
-          <FeedPanel />
+          <Limits />
         </div>
-
-        <section className="limits" aria-labelledby="no-h">
-          <h2 id="no-h">What it does not do</h2>
-          <ul>
-            <li>It does not prove withdrawals. Proving stays with you, on the official bridge.</li>
-            <li>It skips kinds it cannot finish safely. Only standard bridge messages up to 1 KB, and plain ETH of at least 0.001 ETH to ordinary wallets, are finished automatically.</li>
-            <li>It is a testnet product for now. Nothing here touches real money.</li>
-          </ul>
-        </section>
       </main>
+      <Footer />
     </>
   );
 }

@@ -2,7 +2,7 @@
 
 **Prove your bridge withdrawal once. Spacefill comes back and finishes it for you.** No signup, no bot, no server. For anyone moving ETH from Base or Unichain back to Ethereum.
 
-**[Open the live app](https://spacefill.vercel.app)** · **[Watch a stranger's 25 ETH land](https://sepolia.etherscan.io/tx/0x7fd48acc4c6fd24ad82af12dc1403a59c992577f5877bf39c018498a03ff51a8)** · [All ten landings](#the-proof-ten-withdrawals-526-eth) · [Contracts](contracts/src/) · [Census of 712 forgotten withdrawals](#the-problem-with-numbers)
+**[Open the live app](https://spacefill.vercel.app)** · **[Watch the demo (2:07)](https://youtu.be/euNsmJIwi-c)** · **[Watch a stranger's 25 ETH land](https://sepolia.etherscan.io/tx/0x7fd48acc4c6fd24ad82af12dc1403a59c992577f5877bf39c018498a03ff51a8)** · [All ten landings](#the-proof-ten-withdrawals-526-eth) · [Contracts](contracts/src/) · [Census of 712 forgotten withdrawals](#the-problem-with-numbers)
 
 > *"I proved my withdrawal weeks ago. Why is my money still sitting in the bridge?"*
 

@@ -1,187 +1,151 @@
 # Spacefill
 
-**Spacefill finishes forgotten OP-stack bridge withdrawals for you, automatically: no signup, no bot, no server.** A Reactive Network contract watches the bridge, and when a withdrawal is ready it finalizes it on Ethereum, paid straight to the original recipient. Live on testnet for **Base** and **Unichain**.
+**Prove your bridge withdrawal once. Spacefill comes back and finishes it for you.** No signup, no bot, no server. For anyone moving ETH from Base or Unichain back to Ethereum.
 
-[![CI](https://github.com/Techkeyy/spacefill/actions/workflows/ci.yml/badge.svg)](https://github.com/Techkeyy/spacefill/actions/workflows/ci.yml)
-
-**[Live page](https://spacefill.vercel.app)** · **[The stranger's 2 ETH, landed](https://sepolia.etherscan.io/tx/0xfec9f57a4ec402a86d527bbaf251aca21f3de80e10de6abde7ad33b88d8f01c7)** · [Census scripts](census/) · [Contracts](contracts/src/)
+**[Open the live app](https://spacefill.vercel.app)** · **[Watch a stranger's 25 ETH land](https://sepolia.etherscan.io/tx/0x7fd48acc4c6fd24ad82af12dc1403a59c992577f5877bf39c018498a03ff51a8)** · [All ten landings](#the-proof-ten-withdrawals-526-eth) · [Contracts](contracts/src/) · [Census of 712 forgotten withdrawals](#the-problem-with-numbers)
 
 > *"I proved my withdrawal weeks ago. Why is my money still sitting in the bridge?"*
 
-Withdrawing from Base to Ethereum is four steps: start, prove, wait, finalize. People do the first two, then forget the last. On Base mainnet, 712 withdrawals proven more than 3 days ago are still not finalized, and the median one has waited 39 days. Nothing in the official flow brings anyone back.
+Because the bridge is waiting for you. Leaving an OP-stack chain takes four steps: start, prove, wait for days, then come back and finalize. People do the first two and forget the last. On Base mainnet I counted **712 withdrawals** that were proven more than 3 days ago and never finished. The median one had waited **39 days**.
 
-**What Spacefill did about it:** a stranger's 2 ETH Base Sepolia withdrawal, proven in November and never finalized, was rescued with one `adopt` call (anyone can send it; the page's Rescue button sends the same call). Everything after that ran with no key and no server: Spacefill's contract on the Reactive Network (Lasna) heard the `Adopted` event from Sepolia, scheduled the job, a cron tick fired, and a Reactive callback called the Desk on Sepolia, which finalized it. The recipient's balance went from 0.055004 to 2.055004 ETH. New withdrawals need no `adopt` at all: the contract also subscribes to `MessagePassed` on Base Sepolia and the proof event on Sepolia.
+Spacefill is a contract on Reactive Network that remembers for you. It listens to the bridge, waits out the safety window, and has the bridge finish the withdrawal. The money goes from the bridge straight to its owner.
 
-Built for the Reactive Omni Buildathon, track "Set It and Forget It".
+[![Spacefill home page: Prove it once. Spacefill lands it.](docs/screens/home.png)](https://spacefill.vercel.app)
 
-## The proof: five transactions, one stranger's withdrawal
+<sub>Built for the Reactive Omni Buildathon, track "Set It and Forget It". Live on testnet: Base Sepolia and Unichain Sepolia to Ethereum Sepolia.</sub>
 
-Withdrawal hash `0x0d455b25a2f0e7f6320eb255afb3d704e16f8d600e6ca4beaafc87756c152005`, 2 ETH, recipient `0xe49d0d8cf01ea366d804cc84738a768f0b8b175e`. Run on 2026-12-02. Every row below is a successful transaction I re-read from the chain before writing this.
+## Try it in two minutes
+
+1. Open [a withdrawal Spacefill already finished](https://spacefill.vercel.app/app?w=0xe88dc38eb8d5caf260e922d802610b000eccaa18a16f014064a4df91cd575955). Every step links to its transaction. No wallet needed.
+2. Open [Stuck right now](https://spacefill.vercel.app/app?tab=stuck). These are real strangers' withdrawals, checked live against the bridge. Pick one marked **Ready to rescue**.
+3. Press **Rescue this withdrawal** with any wallet holding a little Sepolia ETH. That is one small transaction, and it can come from anyone.
+4. Leave the tab open. The page counts down to Reactive's next check (about every 18 minutes) and turns yellow when the bridge has paid the owner.
+
+| What you can pick from | What you see when it lands |
+|---|---|
+| ![List of withdrawals that are ready to rescue](docs/screens/ready-to-rescue.png) | ![A 25 ETH withdrawal finished by Spacefill](docs/screens/landed.png) |
+
+## What it does
+
+1. **Hears** your withdrawal leave. `SpacefillReactive`, on Reactive Network, subscribes to the `MessagePassed` event on Base (or Unichain).
+2. **Hears** your proof arrive. The same contract subscribes to `WithdrawalProven` on Ethereum and books a time to finish.
+3. **Wakes itself up.** A Reactive cron event fires about every 18 minutes. No keeper is involved.
+4. **Calls Ethereum.** When a job is due, it requests a callback to `SpacefillDesk`, which asks the bridge to finalize.
+5. **Retries if it is early.** If the bridge says not yet, the job backs off from 10 minutes up to 6 hours and tries again.
+6. **Closes the job** when the bridge reports `WithdrawalFinalized`.
+
+A withdrawal that was already stuck before Spacefill existed needs one nudge: anyone calls `adopt` on the Desk (the Rescue button), and steps 3 to 6 take over.
+
+```
+   YOU                          THE BRIDGE                    SPACEFILL
+   start on Base        -->     MessagePassed          -->    tracked
+   prove on Ethereum    -->     WithdrawalProven       -->    scheduled
+                                safety window, days           wakes every ~18 min
+   (nothing to do)      <--     pays the owner         <--    callback: finalize
+```
+
+## The proof: ten withdrawals, 526 ETH
+
+Every row was a stranger's withdrawal, proven and left unfinished. Each "Landed" link is a transaction sent by the Reactive callback proxy, not by me, with `delivered=true` in the Desk's event.
+
+| Amount | From | Rescue (`adopt`) | Landed by Reactive |
+|---|---|---|---|
+| 293 ETH | Base | [`0xbd2456c8…9749`](https://sepolia.etherscan.io/tx/0xbd2456c818cae198f9ea10a686a12af54c87003f3ea213535fee941b16b99749) | [`0xdb9641ee…9023`](https://sepolia.etherscan.io/tx/0xdb9641ee7682998138d40afd13c2439fd07f87216597231357b85f1a328f9023), on the 6th try |
+| 93.12 ETH | Base | [`0x0d858ca1…5b3a`](https://sepolia.etherscan.io/tx/0x0d858ca12972c56de605f77e7568e8554dbd6802af3034956a1a46e39a155b3a) | [`0xcf27fb75…b3d2`](https://sepolia.etherscan.io/tx/0xcf27fb7596eeb40411ce3edb9b84e73932bbe9f7f1557df96455370d8d3ab3d2) |
+| 50 ETH | Base | [`0x8b7bc99a…c792`](https://sepolia.etherscan.io/tx/0x8b7bc99af99b588f101e782e14dfc4ee6d7d93321f71fdf6dc47a9c30bc5c792) | [`0x5f810b5c…e08e`](https://sepolia.etherscan.io/tx/0x5f810b5c263ac99a2160ee56a09d9140dc897ccea7ac7a7800ee414f71c2e08e) |
+| 50 ETH | Base | [`0x002e4617…0d45`](https://sepolia.etherscan.io/tx/0x002e461754338d2af395017ef7d37e109b981838a4f41f592b107b66623c0d45) | [`0x64b37e0d…81e1`](https://sepolia.etherscan.io/tx/0x64b37e0d7ae5402797a2dc3d4fdf37d8e7ed6c34d111441b6d0058e2914a81e1), on the 7th try |
+| 25 ETH | Base | [`0xd298513e…b777`](https://sepolia.etherscan.io/tx/0xd298513e62d35c49c96770cc58277a3372421d0c77c1627f8f059b585a85b777) | [`0x7fd48acc…51a8`](https://sepolia.etherscan.io/tx/0x7fd48acc4c6fd24ad82af12dc1403a59c992577f5877bf39c018498a03ff51a8) |
+| 5.573 ETH | Unichain | [`0x8a47b219…859e`](https://sepolia.etherscan.io/tx/0x8a47b219c1643c933dbbeab3091a02464474ca58a81fbc2405bcf99ee330859e) | [`0xcb335541…4039`](https://sepolia.etherscan.io/tx/0xcb3355417188a53ec8905d6142095bfe35c74bdd75baaa7c8baaa18f1d1f4039) |
+| 2.985 ETH | Unichain | [`0x7d518c1a…14f3`](https://sepolia.etherscan.io/tx/0x7d518c1ae6157604c6cdf84a8aedc7620d824e700b78bdf05d0408890a7214f3) | [`0x43310799…4874`](https://sepolia.etherscan.io/tx/0x43310799ae8457701b697c31c8f6e5aacccb71cd19feecfce4c3065317774874) |
+| 2.4 ETH | Unichain | [`0xbc34ee61…dc40`](https://sepolia.etherscan.io/tx/0xbc34ee61b3c0f187b70b61d716465a26d01540435e21a2c590f8267ecf49dc40) | [`0x7b9ff9cc…9204`](https://sepolia.etherscan.io/tx/0x7b9ff9cc4d41c358b522bb5af4ae4d20dec80e90902e1a8af44ea19f7ccc9204) |
+| 2 ETH | Base | [`0x5e0662b5…5667`](https://sepolia.etherscan.io/tx/0x5e0662b5c1b244cb2d623d8e4867681ac2f647dd074dc4c524824dc954315667) | [`0xfec9f57a…01c7`](https://sepolia.etherscan.io/tx/0xfec9f57a4ec402a86d527bbaf251aca21f3de80e10de6abde7ad33b88d8f01c7) |
+| 1.8 ETH | Unichain | [`0x282e4afc…1774`](https://sepolia.etherscan.io/tx/0x282e4afc8ddd896e108e232a7cb27e56791be2c826c14433e1563410a5111774) | [`0xfe4946e9…61d1`](https://sepolia.etherscan.io/tx/0xfe4946e95b285c191c86c0437acf6adcfbe3545eaecd2bff6cfd5fdfd3bc61d1) |
+
+I sent the rescues from two of my own wallets. Everything after a rescue ran with no key of mine. One more, 120 ETH (`0x32d214dd…5c9a`), is adopted and still retrying because its checkpoint has not settled.
+
+### One full loop, transaction by transaction
+
+The 25 ETH rescue, pressed on the live page on 2026-12-03. The owner's balance went from 12.999 to 37.999 ETH in the block it landed, 17 minutes after the rescue.
 
 | # | Step | Chain | Transaction |
 |---|---|---|---|
-| 1 | `Desk.adopt`: tell Spacefill about a withdrawal that predates it (the same call the page makes) | Sepolia | [`0x5e0662b5…5667`](https://sepolia.etherscan.io/tx/0x5e0662b5c1b244cb2d623d8e4867681ac2f647dd074dc4c524824dc954315667) |
-| 2 | Reactive contract reacts to `Adopted`: emits `Tracked` and `Scheduled` | Lasna | [`0x4c426ae4…9fdd`](https://lasna.reactscan.net/tx/0x4c426ae465775ec3b1379d83eddb1fac28333613983456f5ce79e3d7ed559fdd) |
-| 3 | Cron tick reacts: `Dispatched`, callback requested | Lasna | [`0x0789fea8…5f69`](https://lasna.reactscan.net/tx/0x0789fea81a2146d4ef59735105a1ed193721439258f34ba160ba5327f70c5f69) |
-| 4 | Callback through the Reactive proxy: portal `WithdrawalFinalized` and Desk `Landed(..., delivered=true)`, 567,734 gas | Sepolia | [`0xfec9f57a…01c7`](https://sepolia.etherscan.io/tx/0xfec9f57a4ec402a86d527bbaf251aca21f3de80e10de6abde7ad33b88d8f01c7) |
-| 5 | Reactive contract reacts to `WithdrawalFinalized`: `Closed`, no more retries | Lasna | [`0x76e42051…8fb3`](https://lasna.reactscan.net/tx/0x76e420514f2d395effa7a1134dfac2cdb3c00c86e76bbb05a0e2242258e78fb3) |
+| 1 | `Desk.adopt`: the Rescue button | Sepolia | [`0xd298513e…b777`](https://sepolia.etherscan.io/tx/0xd298513e62d35c49c96770cc58277a3372421d0c77c1627f8f059b585a85b777) |
+| 2 | Reactive hears `Adopted`: emits `Tracked` and `Scheduled` | Lasna | [`0xcc94ff8c…6573`](https://lasna.reactscan.net/tx/0xcc94ff8c90d12b6ede1999a4edfa225e739427bd98ab9d83464ade0205d16573) |
+| 3 | Cron tick: emits `Dispatched`, requests the callback | Lasna | [`0x08cb594a…7d4a`](https://lasna.reactscan.net/tx/0x08cb594a8060f97123a6ae2537627b2c3f39e257d2a48736636ca326745a7d4a) |
+| 4 | Callback: the bridge finalizes and pays the owner, Desk emits `Landed`, 567,685 gas | Sepolia | [`0x7fd48acc…51a8`](https://sepolia.etherscan.io/tx/0x7fd48acc4c6fd24ad82af12dc1403a59c992577f5877bf39c018498a03ff51a8) |
+| 5 | Reactive hears `WithdrawalFinalized`: emits `Closed` | Lasna | [`0xa93dc9bd…1a5f`](https://lasna.reactscan.net/tx/0xa93dc9bd94476276879477dcb723906f819e4f019d99003ef6a1c47238371a5f) |
 
-Step 1 was sent by my deployer wallet with `cast`, because I had no other way to trigger it from a script. The page calls the same function. Steps 2 to 5 involved no key of mine: a Reactive contract and a callback.
+## The automatic path: nobody pressed anything
 
-## The automatic path, live: no adopt, no button
+Rescue is for withdrawals that were stuck before Spacefill could hear them. New ones need no button. These started after I deployed, and nobody told Spacefill about them:
 
-Two withdrawals of my own, started on Base Sepolia after deploy. Nobody told Spacefill about them: it heard each one on Base Sepolia, heard its proof on Sepolia, and scheduled the finish by itself.
-
-| Step | Plain ETH (0.002) | Standard bridge (0.003) |
-|---|---|---|
-| Withdrawal starts on Base Sepolia | [`0xa9219057…e88d`](https://sepolia.basescan.org/tx/0xa9219057611d904b285cd975f9b354eeaabdad57e5de14a2461a1bb5f421e88d) | [`0x4dc8579c…949c`](https://sepolia.basescan.org/tx/0x4dc8579caf205d66d382e9d944d00ffcb3d133bd1cc893b2989fab407b62949c) |
-| Reactive hears `MessagePassed`: `Tracked` | [`0x41611491…0061`](https://lasna.reactscan.net/tx/0x416114916f5e99ba4351d9ad645d3b7200c68f54eff47a3328ce9d2538830061) | [`0x8f3751eb…6da0`](https://lasna.reactscan.net/tx/0x8f3751eb0803006dca253b4fe378cb5418828e957ea5444251bb7aa87f1d6da0) |
-| Proven on Sepolia (`scripts/prove.mjs`) | [`0x4659daf3…4f3c`](https://sepolia.etherscan.io/tx/0x4659daf3efd8bd39fea4b046cb607a42abfcedb1b36b458669ac2bd346494f3c) | [`0x4000396c…7d20`](https://sepolia.etherscan.io/tx/0x4000396c03298ad68c672230e5c2269969c4bf751eba76613b77879ba3907d20) |
-| Reactive hears the proof: `Scheduled` | [`0xa0cf6bdd…5db9`](https://lasna.reactscan.net/tx/0xa0cf6bdda3971e62529ea2ca6b5191a788260db1cb2290c352dc658bd7f45db9) | [`0xe489163d…ab41`](https://lasna.reactscan.net/tx/0xe489163d23e4451e13f0be8aaeca6378bef4db4277a3bcc45df088cc3ec0ab41) |
-| Finalize by callback | pending: Base Sepolia's checkpoint (game 31671, created 2026-12-02 23:23 UTC) settles about 120 hours later, around 2026-12-07 | same |
-
-Until then Spacefill retries on its backoff and gets `NotYet` back from the bridge. When the checkpoint settles, the next retry lands it. I'll add the landing hashes here when they happen.
-
-## More live rescues, and the retry path on chain
-
-After the first rescue I rescued five more strangers' stuck withdrawals. Each row links the Desk event the Reactive callback produced.
-
-| Withdrawal | Amount | Adopt | What the callback did |
+| | A stranger's 0.591 ETH | My test, 0.002 ETH | My test, 0.003 ETH |
 |---|---|---|---|
-| `0x638d9a7a…6597` | 50 ETH | [`0x8b7bc99a…c792`](https://sepolia.etherscan.io/tx/0x8b7bc99af99b588f101e782e14dfc4ee6d7d93321f71fdf6dc47a9c30bc5c792) | **Landed**, delivered to the recipient: [`0x5f810b5c…e08e`](https://sepolia.etherscan.io/tx/0x5f810b5c263ac99a2160ee56a09d9140dc897ccea7ac7a7800ee414f71c2e08e) |
-| `0x7a404e7f…3f3d` | 50 ETH | [`0x002e4617…0d45`](https://sepolia.etherscan.io/tx/0x002e461754338d2af395017ef7d37e109b981838a4f41f592b107b66623c0d45) | **NotYet**: the bridge checkpoint has not settled, so Spacefill backs off and retries: [`0x8895b39f…a3be`](https://sepolia.etherscan.io/tx/0x8895b39fd6241db69ea2d2e05652da5eab6319199915190de81b9909475fa3be) |
-| `0x92143428…305e` | 293 ETH | [`0xbd2456c8…9749`](https://sepolia.etherscan.io/tx/0xbd2456c818cae198f9ea10a686a12af54c87003f3ea213535fee941b16b99749) | **NotYet**, retrying: [`0x32e55b51…6442`](https://sepolia.etherscan.io/tx/0x32e55b5156d813e3044bf9a7f7476a35eba558e28261130e8bc4daa527616442) |. Then **Landed** by itself on a later retry: [`0xdb9641ee…9023`](https://sepolia.etherscan.io/tx/0xdb9641ee7682998138d40afd13c2439fd07f87216597231357b85f1a328f9023) |
-| `0x32d214dd…5c9a` | 120 ETH | [`0x33a5c8c6…21ed`](https://sepolia.etherscan.io/tx/0x33a5c8c69928a3d4469d9f8aa1f14642b311bc9cd7dbb5285ad869ed0c7c21ed) | **NotYet**, retrying: [`0x997c1454…e7be`](https://sepolia.etherscan.io/tx/0x997c1454225af9196f864b13ec328e2396b05f03566e2a7c2779106007fee7be) |
-| `0xc63b04a9…ade9` | 93.12 ETH | [`0x0d858ca1…5b3a`](https://sepolia.etherscan.io/tx/0x0d858ca12972c56de605f77e7568e8554dbd6802af3034956a1a46e39a155b3a), sent by pressing **Rescue** on the live page with a separate wallet | **Landed**, delivered, 21 Sepolia blocks later: [`0xcf27fb75…b3d2`](https://sepolia.etherscan.io/tx/0xcf27fb7596eeb40411ce3edb9b84e73932bbe9f7f1557df96455370d8d3ab3d2) |
+| Reactive hears it leave Base: `Tracked` | [`0xdf17e1fb…f8f6`](https://lasna.reactscan.net/tx/0xdf17e1fbd0b295ede7ec55e6c0ad893058336ff10965b309889cbdc10c31f8f6) | [`0x41611491…0061`](https://lasna.reactscan.net/tx/0x416114916f5e99ba4351d9ad645d3b7200c68f54eff47a3328ce9d2538830061) | [`0x8f3751eb…6da0`](https://lasna.reactscan.net/tx/0x8f3751eb0803006dca253b4fe378cb5418828e957ea5444251bb7aa87f1d6da0) |
+| Its owner proves it on Sepolia | [`0xfc895568…32b2`](https://sepolia.etherscan.io/tx/0xfc895568b6dee1880dfe700d3ff48cd918f89bdf2a1915cc78b1dd19067532b2) | [`0x4659daf3…4f3c`](https://sepolia.etherscan.io/tx/0x4659daf3efd8bd39fea4b046cb607a42abfcedb1b36b458669ac2bd346494f3c) | [`0x4000396c…7d20`](https://sepolia.etherscan.io/tx/0x4000396c03298ad68c672230e5c2269969c4bf751eba76613b77879ba3907d20) |
+| Reactive hears the proof: `Scheduled` | [`0xb42ca46f…9309`](https://lasna.reactscan.net/tx/0xb42ca46fce8adbb207881d1e0f4f18f70e9c208276aa6bd92eaf0f53d5849309) | [`0xa0cf6bdd…5db9`](https://lasna.reactscan.net/tx/0xa0cf6bdda3971e62529ea2ca6b5191a788260db1cb2290c352dc658bd7f45db9) | [`0xe489163d…ab41`](https://lasna.reactscan.net/tx/0xe489163d23e4451e13f0be8aaeca6378bef4db4277a3bcc45df088cc3ec0ab41) |
+| The bridge allows the finish | about 2026-12-08 | about 2026-12-07 | about 2026-12-07 |
 
-The 293 ETH row is the retry path finishing on chain: early attempts came back `NotYet`, and a later one landed it with no further action from anyone. The other two NotYet rows are on the same path. Open any of them on [spacefill.vercel.app](https://spacefill.vercel.app) to see where it stands right now.
+**The last step of this path is still pending**, and I want to be exact about that. Base Sepolia checkpoints take about 120 hours to settle, so a withdrawal started during the hackathon cannot finish before the deadline. Hearing, joining the two events, scheduling and early retries are on chain today. The finishing call is the same code that landed the ten above.
 
-## Unichain, and the failure that came first
+## Why this needs Reactive
 
-Any OP-stack chain is a deploy setting: same contracts, different constructor arguments. On 2026-12-03 I deployed a second pair for Unichain Sepolia and adopted three strangers' stuck withdrawals. All three landed, with `delivered=true`:
+Without Reactive, finishing someone else's withdrawal takes a server: something to watch two chains, keep a schedule, and hold a funded key. With Reactive, all three live in a contract.
 
-| Withdrawal | Amount | Adopt | Landed by the Reactive callback |
-|---|---|---|---|
-| `0xde2527d3…edc2` | 5.573 ETH | [`0x8a47b219…859e`](https://sepolia.etherscan.io/tx/0x8a47b219c1643c933dbbeab3091a02464474ca58a81fbc2405bcf99ee330859e) | [`0xcb335541…4039`](https://sepolia.etherscan.io/tx/0xcb3355417188a53ec8905d6142095bfe35c74bdd75baaa7c8baaa18f1d1f4039) |
-| `0x516800fa…f545` | 2.985 ETH | [`0x7d518c1a…14f3`](https://sepolia.etherscan.io/tx/0x7d518c1ae6157604c6cdf84a8aedc7620d824e700b78bdf05d0408890a7214f3) | [`0x43310799…4874`](https://sepolia.etherscan.io/tx/0x43310799ae8457701b697c31c8f6e5aacccb71cd19feecfce4c3065317774874) |
-| `0xc410e623…a9cb` | 1.8 ETH | [`0x282e4afc…1774`](https://sepolia.etherscan.io/tx/0x282e4afc8ddd896e108e232a7cb27e56791be2c826c14433e1563410a5111774) | [`0xfe4946e9…61d1`](https://sepolia.etherscan.io/tx/0xfe4946e95b285c191c86c0437acf6adcfbe3545eaecd2bff6cfd5fdfd3bc61d1) |
+- The two events that matter are on **different chains**. One contract subscribes to both and joins them by withdrawal hash.
+- "Do it later, when it is ready" is a **cron subscription plus a stored schedule**, not a daemon.
+- The Desk only accepts calls from **the Reactive callback proxy, on behalf of this one contract**. No operator key can finalize anything.
 
-They did not land the first time. My first Unichain pair asked for `L + L/31 + 600k` callback gas, a figure I had tuned on Base. Unichain's bridge needs slightly more, so every callback came back `Blocked` with "SafeCall: Not enough gas" ([`0xc09f0179…8c7c`](https://sepolia.etherscan.io/tx/0xc09f01798124423fc2dac0abbe3c44063bcaa62fe7807dbb3cd366fe31728c7c)). No funds were at risk, because a blocked finalize reverts and the job retries. Replaying the real callbacks showed they were short by less than 30k gas. My fork test had missed it because it passed a generous 2M gas. I raised the headroom to 1M, made the test use the real budget with margin, and redeployed the pair. The first pair (`0x902408aaDEa5F908a081d398c4Ec9aebf83E39Ad`, `0x27048012b63ab022B938388918C09CAd8efB965D`) is retired.
-
-## Deployed addresses (testnet only)
-
-| Contract | Chain | Address |
-|---|---|---|
-| Base: `SpacefillReactive` | Lasna (5318007) | [`0x7C358BFE8F1AC4E4d2F89F62383BBcE13BDa0A0F`](https://lasna.reactscan.net/address/0x7C358BFE8F1AC4E4d2F89F62383BBcE13BDa0A0F) |
-| Base: `SpacefillDesk` | Sepolia (11155111) | [`0x0df8B4C33b88dfB65d1cc62F70198Ee83BA406bB`](https://sepolia.etherscan.io/address/0x0df8B4C33b88dfB65d1cc62F70198Ee83BA406bB) |
-| Base Sepolia OptimismPortal (existing, on Sepolia) | Sepolia | [`0x49f53e41452C74589E85cA1677426Ba426459e85`](https://sepolia.etherscan.io/address/0x49f53e41452C74589E85cA1677426Ba426459e85) |
-| Unichain: `SpacefillReactive` | Lasna (5318007) | [`0xa110f023eb33341F0c9f626d5C52d6fB968BF123`](https://lasna.reactscan.net/address/0xa110f023eb33341F0c9f626d5C52d6fB968BF123) |
-| Unichain: `SpacefillDesk` | Sepolia (11155111) | [`0x90aFacd82E5D1D8671fd0831710430B1e2627153`](https://sepolia.etherscan.io/address/0x90aFacd82E5D1D8671fd0831710430B1e2627153) |
-| Unichain Sepolia OptimismPortal (existing, on Sepolia) | Sepolia | [`0x0d83dab629f0e0F9d36c0Cbc89B69a489f0751bD`](https://sepolia.etherscan.io/address/0x0d83dab629f0e0F9d36c0Cbc89B69a489f0751bD) |
-| Reactive callback proxy (existing) | Sepolia | [`0xAa14d9Cd0f788Ca23d11805986C1d8bd035D23b4`](https://sepolia.etherscan.io/address/0xAa14d9Cd0f788Ca23d11805986C1d8bd035D23b4) |
-
-The Base Reactive contract was deployed with the Cron1000 topic (about one tick every 17 minutes) and zero grace. Check it: `cast call 0x7C358BFE8F1AC4E4d2F89F62383BBcE13BDa0A0F "cronTopic()(uint256)" --rpc-url https://lasna-rpc.rnk.dev/` returns `0xe20b3129…e3f4` when converted with `cast to-hex`, and `desk()` returns the Desk above. The Desk was deployed in block 12259036. The Unichain pair uses the same cron and a 7 day grace, because Unichain proofs need 7 days to mature; its Desk was deployed in block 12261874.
-
-**The two pairs do not run identical bytecode.** The Base pair was deployed from commit `05763a5`, where the callback asks for `L + L/31 + 600k` gas. The Unichain pair runs the current source, which asks for `L + L/31 + 1M`. See [the Unichain gas failure](#unichain-and-the-failure-that-came-first).
-
-## The problem, with numbers
-
-| Measurement | Result | How to recompute |
-|---|---|---|
-| Base mainnet, last 120 days: withdrawals proven more than 3 days ago and never finalized | **712**, median 39 days stuck; the oldest sit at the edge of the 120-day scan window (about 118 days) | `python census/stuck.py <ethereum-mainnet-rpc> 0x49048044D57e1C92A77f79988d21Fa8fAF74E97e 120 5000 stuck.json` (the portal lives on Ethereum; the output file has one row per stuck withdrawal, and `census/base_main.json` is my saved copy of it). Ages: `python census/ages.py <ethereum-mainnet-rpc> census/base_main.json 1796205600` (snapshot taken 2026-12-02 10:00 UTC) |
-| Base Sepolia, last 14 days: proven and not finalized (any age) | **171** (295 proven, 172 finalized) at 2026-12-02 20:16 UTC | `cd web && node scripts/stuck.mjs base 14`, which rewrites `web/public/stuck-base.json`; the count is the length of `entries`. The live page shows fewer as people finish them |
-| Base Sepolia, last 30 days: proven more than 3 days ago and not finalized | 92 | `python census/stuck.py <sepolia-rpc> 0x49f53e41452C74589E85cA1677426Ba426459e85 30 5000 stuck.json` (`census/base_sep.json`) |
-
-Two things I checked on a sample, using `census/value.py` and `census/simfin.py` (finalize simulated with `eth_call` from a stranger's address):
-
-- Of a random 40 of the 712 mainnet withdrawals, 16 simulate a successful finalize, holding about 0.069 ETH plus 5,371 USDT and other tokens. Another 8 of the 40 revert because the recipient is an EIP-7702 delegated account whose delegate rejects the call, so nobody can finalize them until the owner changes the delegation.
-- These counts move every day. They are snapshots from when I ran the scripts, not constants. The scripts take the head block at run time, so rerunning gives you today's numbers.
-
-Spacefill's deployment is narrower than this table: it runs on testnet only, for Base Sepolia and Unichain Sepolia withdrawals. The mainnet figures show the size of the problem, not something Spacefill has touched.
-
-## How it works
-
-```mermaid
-sequenceDiagram
-    participant B as Base Sepolia
-    participant P as Portal (Sepolia)
-    participant R as SpacefillReactive (Lasna)
-    participant C as Cron + callback proxy
-    participant D as SpacefillDesk (Sepolia)
-    participant U as Recipient
-
-    B->>R: MessagePassed (cross-chain subscription)
-    Note over R: Tracked
-    P->>R: WithdrawalProven (cross-chain subscription)
-    Note over R: Scheduled
-    C->>R: Cron1000 tick (every ~17 min)
-    R->>D: callback land(withdrawal)
-    D->>P: finalizeWithdrawalTransactionExternalProof
-    P->>U: ETH or relayed message, paid directly
-    P->>R: WithdrawalFinalized
-    Note over R: Closed
-```
-
-If the withdrawal is not finalizable yet (the dispute game has not resolved), the Desk reports `NotYet`, the job stays open, and the reactive contract retries later with backoff from 10 minutes up to 6 hours, forever, until the portal shows it finalized.
-
-### Why Reactive is load-bearing
-
-Without Reactive, this needs a server: something to watch two chains, keep a schedule, and send a transaction with a funded key. With Reactive, the watching, the schedule, and the trigger all live on chain.
-
-- The two events that matter happen on different chains (Base Sepolia, Sepolia). One Reactive contract subscribes to both and joins them.
-- "Do it later, when ready" is a cron subscription plus a stored schedule, not a daemon.
-- The Desk can only be called by the Reactive callback proxy on behalf of this one reactive contract. No operator key can finalize anything.
-
-### Reactive features used
-
-| Feature | Where |
+| Reactive feature | Where |
 |---|---|
-| Cross-chain subscription to Base Sepolia `MessagePassed` | [`SpacefillReactive.sol:90`](contracts/src/SpacefillReactive.sol#L90) |
-| Cross-chain subscription to Sepolia portal `WithdrawalProven` and `WithdrawalFinalized` | [`SpacefillReactive.sol:91-92`](contracts/src/SpacefillReactive.sol#L91) |
-| Cron subscription (topic given at deploy, Cron1000 live) | [`SpacefillReactive.sol:93`](contracts/src/SpacefillReactive.sol#L93) |
-| Subscriptions to the Desk's own `Adopted` and `Skipped`, added once the Desk exists | [`SpacefillReactive.sol:101-102`](contracts/src/SpacefillReactive.sol#L101) |
-| `react()` entry point, system-only | [`SpacefillReactive.sol:113`](contracts/src/SpacefillReactive.sol#L113) |
+| Cross-chain subscription to the L2's `MessagePassed` | [`SpacefillReactive.sol:90`](contracts/src/SpacefillReactive.sol#L90) |
+| Cross-chain subscriptions to the portal's `WithdrawalProven` and `WithdrawalFinalized` | [`SpacefillReactive.sol:91-92`](contracts/src/SpacefillReactive.sol#L91) |
+| Cron subscription (Cron1000 live) | [`SpacefillReactive.sol:93`](contracts/src/SpacefillReactive.sol#L93) |
+| Subscriptions to the Desk's own `Adopted` and `Skipped` | [`SpacefillReactive.sol:101-102`](contracts/src/SpacefillReactive.sol#L101) |
+| `react()`, callable by the system only | [`SpacefillReactive.sol:113`](contracts/src/SpacefillReactive.sol#L113) |
 | Cron-driven scheduler with a bounded tick (at most 4 callbacks, a fixed entry budget, a gas floor) | [`SpacefillReactive.sol:214`](contracts/src/SpacefillReactive.sol#L214) |
-| Callback request to Sepolia with computed gas and exponential retry | [`SpacefillReactive.sol:257-295`](contracts/src/SpacefillReactive.sol#L257), call at line 278 |
-| Callback receiver authenticated by proxy and reactive address, with the reactive address injected into the first argument | [`SpacefillDesk.sol:73`](contracts/src/SpacefillDesk.sol#L73) |
-| Callback debt: the sponsor pool pays the proxy on top-up | [`SpacefillDesk.sol:47-55`](contracts/src/SpacefillDesk.sol#L47) |
+| Callback requests with computed gas and retry backoff | [`SpacefillReactive.sol:257`](contracts/src/SpacefillReactive.sol#L257) |
+| Callback receiver authenticated by proxy and by reactive address | [`SpacefillDesk.sol:73`](contracts/src/SpacefillDesk.sol#L73) |
+| Callback debt paid by a public gas pool | [`SpacefillDesk.sol:47`](contracts/src/SpacefillDesk.sol#L47) |
 
-I use the Omni library [`reactive-lib-omni`](https://github.com/Reactive-Network/reactive-lib-omni) v0.1.0 (a git submodule), not the legacy library.
+Built on the Omni library [`reactive-lib-omni`](https://github.com/Reactive-Network/reactive-lib-omni) v0.1.0, as a git submodule.
+
+### What I measured while building on it
+
+- **Cron1000 ticks about every 18 minutes on Lasna** (1,077 to 1,085 seconds between ticks).
+- **Callback gas tuned on one chain does not carry to the next.** My first Unichain pair asked for `L + L/31 + 600k`, a number that worked on Base. Every callback came back `Blocked` with "SafeCall: Not enough gas" ([example](https://sepolia.etherscan.io/tx/0xc09f01798124423fc2dac0abbe3c44063bcaa62fe7807dbb3cd366fe31728c7c)), short by less than 30k. Nothing was at risk, because a blocked finalize reverts and retries. I raised the headroom to 1M, made the fork test use the real budget, and redeployed the pair.
+- **Any OP-stack chain is a deploy setting.** Unichain runs the same source as Base with different constructor arguments.
 
 ## Safety model
 
-- **The Desk never holds withdrawal value.** The portal pays `tx.target` from the proven tuple. There is no code path that routes it through the Desk. The Desk's ETH is only the sponsor pool for callback gas. Test: `test_land_finalizesRealWithdrawal` checks the recipient is paid and the Desk balance is unchanged.
-- **Only the proxy and our reactive contract can call `land`.** Tests: `test_land_revertsForNonProxy`, `test_land_revertsForWrongRvm`.
-- **A forged withdrawal does nothing.** The Desk hashes the tuple and the portal must already show it proven; the portal re-checks everything anyway. Test: `test_forged_adoptReverts_landNotYet`.
-- **The scope rule, and why it exists.** Spacefill only finalizes (a) messenger relays from the L2 messenger to the L1 messenger with at most 768 bytes of data, and (b) plain ETH of at least 0.001 to an account with no code. It skips everything else. Why: a direct withdrawal to a contract executes that contract's code inside the portal call. If it fails, the withdrawal is marked finalized and the funds are burned, so finalizing at the wrong moment for a stranger could destroy their money. A failing messenger relay, by contrast, is stored by the messenger and can be replayed. Test: `test_inScope_rules`, `test_outOfScope_skippedAndNotAdoptable`.
-- **Messenger relays can fail and be replayed, so "finalized" is not "delivered".** The Desk's `Landed` event carries a `delivered` flag read from the messenger's `successfulMessages`. Proof 4 above shows `delivered=true`.
+**The invariant: Spacefill can only make the bridge pay the person it already owes.**
 
-## The sponsor pool and liveness
+- **The Desk never holds withdrawal money.** The bridge pays the recipient written in the proven withdrawal. No code path routes it through the Desk, whose ETH is only a gas pool.
+- **Only Reactive can trigger a landing.** Calls from anyone else, or from another reactive contract, revert.
+- **A forged withdrawal does nothing.** The Desk hashes the tuple, and the portal must already show it proven.
+- **It only finishes kinds that cannot be harmed by timing:** standard messenger relays up to 768 bytes, and plain ETH of at least 0.001 to an ordinary wallet. A direct withdrawal to a contract runs that contract's code, and if it fails the funds are burned. Spacefill leaves those to their owner.
+- **Finalized is not the same as delivered.** The `Landed` event carries a `delivered` flag read from the messenger, and the app says so when a payout still has to be replayed.
 
-Spacefill runs while the pool is funded. Anyone can top it up: send ETH to the Desk on Sepolia (the page has a button, and plain transfers work). If the pool is empty, jobs wait and resume; nothing is dropped, because jobs close only when the portal reports `WithdrawalFinalized` or the Desk reports `Skipped`. A top-up also pays any outstanding callback debt in the same transaction and never reverts because of it (`test_topUp_paysDebt_andNeverReverts`).
+## How I tried to break it
 
-The Reactive side also needs lREACT to run. Each Reactive contract burns about 4.5 lREACT a day by my measurement, so it needs topping up. It is not a free forever service, and I say so here rather than in the fine print.
+Before deploying, I had the contracts reviewed by a model that had not written them, looking for theft and liveness failures. It found no way to steal funds or forge a finalize. It did find ways to stall, and each one is now a test.
 
-## The audit
-
-Before deploying, a separate reviewer model, not the one that built the code, audited the contracts looking for theft and liveness failures. It found no way to steal funds or forge a finalize. It did find 4 high, 3 medium and 5 low liveness problems. I fixed every one before the testnet deploy, with tests:
-
-| Finding | Fix | Test |
+| What I tried | What happens now | Test |
 |---|---|---|
-| High: a tick could brick above the gas cap | Bounded tick: entry budget, 4 dispatches, gas floor | `test_audit_tickNeverStalls_under900kCap`, `test_audit_worstCaseTick_gas`, `test_audit_500StaleEntries_drain_laterJobDispatched` |
-| High: someone re-proves a withdrawal and blocks finalization | Desk tries newest, oldest, then walks down, up to 5 submitters | `test_audit_reproveGrief_stillLands`, `test_audit_reproveGrief_manyGriefers`, `test_audit_noFinalizableSubmitter_notYet` |
-| High: giving up after about 28 hours was permanent | Retry forever, backoff capped at 6 hours | `test_retriesForever_neverGivesUp`, `test_audit_retryWindow_survivesGameResolution` |
-| High: spamming `adopt` skipped the backoff | Adopt is ignored once a job has been dispatched | `test_audit_adoptSpam_noEffect_jobKeepsRetrying`, `test_adoptSpam_afterDispatch_ignored` |
-| Medium: L2 spam drains lREACT | Filter on kind, 0.001 ETH minimum, data cap checked before copying | `test_audit_oneWeiWithdrawalIgnored`, `test_audit_messengerSpam_boundedAndFiltered`, `test_messagePassed_spamFilter` |
-| Medium: callback gas missed a 63/64 step | Gas was `L + L/31 + 600k`; now `L + L/31 + 1M` after Unichain showed 600k was too thin | `test_callbackGas_minimumAndLarge`, `test_audit_gasThreshold_realWithdrawal` |
-| Medium: top-up did not clear debt | `receive()` pays debt | `test_topUp_paysDebt_andNeverReverts` |
-| Low: `Landed` emitted while the relay had failed | `delivered` flag | `test_land_finalizesRealWithdrawal` (asserts `delivered=true`) |
-| Low: Desk and reactive scope differed | Shared constants in `SpacefillRules.sol` | `test_inScope_rules` |
-| Low: data over the cap dropped silently | Explicit 768-byte cap, `Skipped` on the Desk | `test_outOfScope_skippedAndNotAdoptable` |
-| Low: wasted retries on skipped jobs | `Skipped` closes the job | `test_skipped_fromDesk_closesJob` |
-| Low: proof arriving before the message skipped grace | Proof time stored, scheduled when the message arrives | `test_proofBeforeMessage` |
+| Call `land` from an ordinary wallet, or through the proxy from another reactive contract | Reverts | `test_land_revertsForNonProxy`, `test_land_revertsForWrongRvm` |
+| Adopt a withdrawal that was never proven | Reverts, and a forced landing reports `NotYet` | `test_forged_adoptReverts_landNotYet` |
+| Flood one tick with 500 stale entries | Bounded tick drains them, and later jobs still go out | `test_audit_500StaleEntries_drain_laterJobDispatched` |
+| Re-prove someone's withdrawal to reset its clock | Desk walks up to 5 proofs and uses one that is ready | `test_audit_reproveGrief_stillLands` |
+| Make the bridge say "not yet" for days | Retries with no limit, at most 6 hours apart | `test_retriesForever_neverGivesUp` |
+| Spam `adopt` to skip the backoff | Ignored once a job has been dispatched | `test_audit_adoptSpam_noEffect_jobKeepsRetrying` |
+| Drain the gas budget with 1 wei withdrawals | Filtered before anything is stored | `test_audit_oneWeiWithdrawalIgnored` |
+| Let the proof arrive before the message | Proof time is kept, and it schedules when the message arrives | `test_proofBeforeMessage` |
+| Top up a Desk that owes the callback proxy | Debt is paid in the same transaction and never reverts | `test_topUp_paysDebt_andNeverReverts` |
+| Run Unichain's real callback with the real gas budget | Lands with margin | [`SpacefillDeskUnichain.fork.t.sol`](contracts/test/SpacefillDeskUnichain.fork.t.sol) |
 
-## Testing
+After deploying, I had the live site audited against the chain the same way. It caught the page calling normal waiting periods "stuck", and treating a dead RPC as "nothing is stuck". Both are fixed.
+
+## Run the tests
 
 ```bash
 git clone --recurse-submodules https://github.com/Techkeyy/spacefill
@@ -189,34 +153,58 @@ cd spacefill/contracts
 forge test
 ```
 
-Last run, 2026-12-03, forge 1.7.1: **49 tests passed, 0 failed, 0 skipped**, across 6 suites (`SpacefillReactive` 22, `AuditReactive` 8, `SpacefillDeskFork` 12, `AuditDeskFork` 4, `SpacefillDeskUnichainFork` 2, `SpacefillDeskDebt` 1).
+**49 tests pass across 6 suites** (2026-12-03, forge 1.7.1). 18 of them fork Sepolia at pinned blocks and replay real withdrawals through the real bridge contracts. They use a public archive RPC by default; set `SEPOLIA_RPC` to use your own, which must serve historical state. [CI](https://github.com/Techkeyy/spacefill/actions/workflows/ci.yml) runs the suite and the page build on every push.
 
-- 18 of the 49 tests fork Sepolia (`SpacefillDeskFork`, `AuditDeskFork`, `SpacefillDeskUnichainFork`) at pinned blocks (`FORK_BLOCK` in each file), so they replay the same real withdrawals each time. They read `SEPOLIA_RPC` if set, otherwise `https://sepolia.gateway.tenderly.co`, and need a Sepolia RPC that serves historical state.
-- Nothing in the tests reads a gitignored file or a secret.
-- CI runs `forge build` and `forge test -vv` on every push, plus `pnpm build` for the page.
+The page reads the chains directly and has no backend:
 
-What the end-to-end test proves, and what it does not: `test_endToEnd_recordedPayloadLands` feeds a recorded callback payload through the real portal on a fork. The real network path (subscriptions, cron, proxy) is proven by the five transactions above, not by the test suite.
+```bash
+cd web
+pnpm install
+pnpm dev
+```
 
-The page: `cd web && pnpm install && pnpm build` (`pnpm dev` to run locally). It reads the chain directly and has no backend; a wallet is only needed to adopt a withdrawal or top up the pool.
+## The problem, with numbers
+
+| Measurement | Result | Recompute it |
+|---|---|---|
+| Base mainnet, last 120 days: proven more than 3 days ago, never finalized | **712**, median 39 days | `python census/stuck.py <mainnet-rpc> 0x49048044D57e1C92A77f79988d21Fa8fAF74E97e 120 5000 stuck.json`, then `python census/ages.py <mainnet-rpc> census/base_main.json 1796205600` for the ages |
+| Base Sepolia, last 30 days: same test | 92 | `python census/stuck.py <sepolia-rpc> 0x49f53e41452C74589E85cA1677426Ba426459e85 30 5000 stuck.json` |
+| Base and Unichain Sepolia, right now | Read live | [Stuck right now](https://spacefill.vercel.app/app?tab=stuck). Refresh its snapshot with `cd web && node scripts/stuck.mjs all 14` |
+
+Snapshot taken 2026-12-02 10:00 UTC, saved in [`census/base_main.json`](census/base_main.json). The counts move every day, and the scripts read the chain head when you run them.
+
+I also simulated finishing a random 40 of the 712 from a stranger's address ([`census/simfin.py`](census/simfin.py), [`census/value.py`](census/value.py)). 16 would succeed today, holding about 0.069 ETH plus 5,371 USDT and other tokens. Another 8 revert because the recipient is an EIP-7702 account whose code rejects the call. So the typical forgotten withdrawal is small, and it is somebody's.
+
+**The mainnet numbers show the size of the problem. Spacefill runs on testnet and has not touched those withdrawals.**
 
 ## Honest limits
 
-- **The prove step is still manual.** Spacefill finalizes proven withdrawals. Proving needs an off-chain Merkle proof, which a reactive contract cannot produce. Withdrawals that nobody proved are invisible to the automatic path.
-- **Base Sepolia's checkpoint window is about 5 days.** I measured dispute games resolving about 120 hours after creation. A withdrawal started during the hackathon will therefore only become finalizable after the submission deadline. That is why the proof above uses a stranger's older withdrawal, and why the automatic path (hearing a brand new withdrawal on Base Sepolia, then finalizing it) has not yet been observed live on a fresh one. The contracts subscribe to it and the unit tests cover it, but I have no on-chain transaction for that full path yet.
-- **Unichain Sepolia's window is at least 7 days.** Its automatic path uses the same code and subscriptions, but a fresh Unichain withdrawal cannot finish before the deadline, so the Unichain evidence is the rescue path.
-- **The live Base pair has thin gas headroom.** Replaying its landings with 30k less gas fails. A Base withdrawal that several people re-prove could come back `Blocked` and keep retrying. The fix is in the source and live on Unichain. I kept the Base pair because its two automatic withdrawals are still in flight.
-- **Cron1000, about 17 minutes between ticks.** Chosen for my lREACT budget. A landing can be up to one tick late, plus retry backoff if the first attempt is not ready.
-- **Data cap of 768 bytes** on relayed messages, set so a tick keeps gas headroom. Longer ones are out of scope.
-- **Out of scope kinds:** direct withdrawals to contracts, direct withdrawals to EIP-7702 delegated accounts (they have code, so they fall under the same rule), ETH below 0.001, anything not sent by the standard L2 messenger to the standard L1 messenger. ERC-20 withdrawals through the standard bridge are relayed messages and are in scope on testnet; I have not landed one.
-- **Testnet only.** Mainnet use means REACT and real ETH, which I have not spent. The 712 figure is a census of mainnet, not a mainnet deployment.
-- **Retries are not free.** A job that keeps failing keeps costing a callback per retry window until its withdrawal finalizes or is skipped.
+- **You still prove it yourself.** Proving needs an off-chain Merkle proof that a reactive contract cannot build.
+- **The automatic path has not landed one yet.** See [above](#the-automatic-path-nobody-pressed-anything). The bridge opens around 2026-12-07.
+- **A landing can be late.** The wait is one tick (about 18 minutes) when a job is due. If earlier attempts were too soon, retries are up to 6 hours apart, plus one tick.
+- **It runs on funded pools, not for free.** Each Desk pays callback gas from a pool anyone can top up. Each Reactive contract burns roughly 2 to 5 lREACT a day. If a Desk pool is empty, jobs wait. If a Reactive contract runs dry, events it misses may be lost, and Rescue is the way to bring those back.
+- **A job can outlive its withdrawal.** If the Reactive contract misses the `WithdrawalFinalized` event, it keeps asking every 6 hours and the Desk answers `AlreadyLanded`. This wastes gas and harms nothing. Closing on `AlreadyLanded` is the fix for the next deploy.
+- **The two pairs are not identical.** Base runs commit `05763a5` with 600k callback headroom, and a replay of its landings fails with 30k less gas. Unichain runs the current source with 1M. I kept the Base pair because its automatic withdrawals are in flight.
+- **Out of scope:** direct withdrawals to contracts or EIP-7702 accounts, ETH below 0.001, relays over 768 bytes, and anything not sent by the standard messenger. ERC-20 withdrawals through the standard bridge are in scope, but I have not landed one.
+- **Testnet only.**
 
-## Run it yourself
+## Deployed contracts
 
-You need Foundry, Sepolia ETH for the Desk and gas, and lREACT for Lasna (the Lasna faucet on Sepolia, `0x9b9BB25f1A81078C544C829c5EB7822d747Cf434`, `request(address)` payable, gives 100 lREACT per 1 ETH).
+| Contract | Base pair | Unichain pair |
+|---|---|---|
+| `SpacefillReactive` on Lasna (5318007) | [`0x7C358BFE8F1AC4E4d2F89F62383BBcE13BDa0A0F`](https://lasna.reactscan.net/address/0x7C358BFE8F1AC4E4d2F89F62383BBcE13BDa0A0F) | [`0xa110f023eb33341F0c9f626d5C52d6fB968BF123`](https://lasna.reactscan.net/address/0xa110f023eb33341F0c9f626d5C52d6fB968BF123) |
+| `SpacefillDesk` on Sepolia (11155111) | [`0x0df8B4C33b88dfB65d1cc62F70198Ee83BA406bB`](https://sepolia.etherscan.io/address/0x0df8B4C33b88dfB65d1cc62F70198Ee83BA406bB) | [`0x90aFacd82E5D1D8671fd0831710430B1e2627153`](https://sepolia.etherscan.io/address/0x90aFacd82E5D1D8671fd0831710430B1e2627153) |
+| Bridge portal it finishes on (existing) | [`0x49f53e41452C74589E85cA1677426Ba426459e85`](https://sepolia.etherscan.io/address/0x49f53e41452C74589E85cA1677426Ba426459e85) | [`0x0d83dab629f0e0F9d36c0Cbc89B69a489f0751bD`](https://sepolia.etherscan.io/address/0x0d83dab629f0e0F9d36c0Cbc89B69a489f0751bD) |
+| Extra wait before the first try | none | 7 days, Unichain's proof maturity |
+
+Both use the Reactive callback proxy on Sepolia, [`0xAa14d9Cd0f788Ca23d11805986C1d8bd035D23b4`](https://sepolia.etherscan.io/address/0xAa14d9Cd0f788Ca23d11805986C1d8bd035D23b4). The first Unichain pair (`0x902408aaDEa5F908a081d398c4Ec9aebf83E39Ad`, `0x27048012b63ab022B938388918C09CAd8efB965D`) is retired. It has no withdraw function, so its small testnet pool stays there.
+
+<details>
+<summary><b>Deploy your own pair</b></summary>
+
+You need Foundry, Sepolia ETH, and lREACT. The Lasna faucet on Sepolia is `0x9b9BB25f1A81078C544C829c5EB7822d747Cf434`: call `request(address)` with ETH, and 1 ETH gives 100 lREACT.
 
 ```bash
-git clone --recurse-submodules https://github.com/Techkeyy/spacefill
 cd spacefill/contracts
 export PK=<your testnet private key>
 
@@ -225,40 +213,39 @@ MESSENGER=0xC34855F4De64F1840e5686e64278da901e261f20   # L1CrossDomainMessenger
 PROXY=0xAa14d9Cd0f788Ca23d11805986C1d8bd035D23b4        # Reactive callback proxy on Sepolia
 CRON=0xe20b31294d84c3661ddc8f423abb9c70310d0cf172aa2714ead78029b325e3f4  # Cron1000
 
-# 1. Reactive contract on Lasna: (l2ChainId, l1ChainId, portal, l1Messenger, cronTopic, grace)
+# 1. Lasna: (l2ChainId, l1ChainId, portal, l1Messenger, cronTopic, grace)
 forge create src/SpacefillReactive.sol:SpacefillReactive \
   --rpc-url https://lasna-rpc.rnk.dev/ --private-key $PK --broadcast --value 3ether \
   --constructor-args 84532 11155111 $PORTAL $MESSENGER $CRON 0
-# note the deployed address as REACTIVE
+# note the address as REACTIVE
 
-# 2. Desk on Sepolia: (proxy, reactive, portal, l1Messenger), with the sponsor pool as value
+# 2. Sepolia: (proxy, reactive, portal, l1Messenger), with the gas pool as value
 forge create src/SpacefillDesk.sol:SpacefillDesk \
   --rpc-url https://ethereum-sepolia-rpc.publicnode.com --private-key $PK --broadcast --value 0.005ether \
   --constructor-args $PROXY $REACTIVE $PORTAL $MESSENGER
-# note the deployed address as DESK
+# note the address as DESK
 
-# 3. Tell the reactive contract about the Desk (once; subscribes to Adopted and Skipped)
-cast send $REACTIVE "setDesk(address)" $DESK \
-  --rpc-url https://lasna-rpc.rnk.dev/ --private-key $PK
+# 3. Connect them, once
+cast send $REACTIVE "setDesk(address)" $DESK --rpc-url https://lasna-rpc.rnk.dev/ --private-key $PK
 ```
 
-For Unichain Sepolia, use `PORTAL=0x0d83dab629f0e0F9d36c0Cbc89B69a489f0751bD`, `MESSENGER=0x448A37330A60494E666F6DD60aD48d930AEbA381`, chain id `1301` and grace `604800`.
+For Unichain Sepolia use `PORTAL=0x0d83dab629f0e0F9d36c0Cbc89B69a489f0751bD`, `MESSENGER=0x448A37330A60494E666F6DD60aD48d930AEbA381`, chain id `1301` and grace `604800`.
 
-Then put the two addresses in `web/src/config.ts`. Top up later with `cast send $DESK --value 0.01ether --rpc-url <sepolia> --private-key $PK`. These are the same constructor arguments as the live deployments above; the Lasna chain may need extra flags on your `forge` version (for example `--legacy`), which I did not need to record.
+Then set `reactive`, `desk` and `deskDeployBlock` in [`web/src/config.ts`](web/src/config.ts). Top up a Desk by sending it Sepolia ETH.
 
-To test the rescue path: open one marked "Ready to rescue" in the app's [Stuck right now](https://spacefill.vercel.app/app?tab=stuck) tab and press Rescue. The page calls `Desk.adopt`, and the rest is the loop above.
+</details>
 
 ## Layout
 
 | Path | Job |
 |---|---|
-| `contracts/src/SpacefillReactive.sol` | Lasna: tracks withdrawals, schedules, requests callbacks |
-| `contracts/src/SpacefillDesk.sol` | Sepolia: authenticated callback target that finalizes through the portal |
-| `contracts/src/SpacefillRules.sol` | Scope constants shared by both contracts |
-| `contracts/src/IOptimismPortal.sol` | The portal and messenger functions the Desk uses |
-| `contracts/test/` | 49 tests: unit, audit regressions, forks of real Sepolia state |
-| `census/` | Scripts and saved data behind the numbers above |
-| `web/` | Static Vite and React page that reads the chain; no backend |
+| [`contracts/src/SpacefillReactive.sol`](contracts/src/SpacefillReactive.sol) | Lasna: tracks withdrawals, schedules, requests callbacks |
+| [`contracts/src/SpacefillDesk.sol`](contracts/src/SpacefillDesk.sol) | Sepolia: authenticated callback target that finalizes through the bridge |
+| [`contracts/src/SpacefillRules.sol`](contracts/src/SpacefillRules.sol) | Scope rules shared by both contracts |
+| [`contracts/test/`](contracts/test/) | Unit tests, audit regressions, forks of real Sepolia state |
+| [`census/`](census/) | Scripts and saved data behind the numbers |
+| [`scripts/prove.mjs`](scripts/prove.mjs) | How I proved my two test withdrawals |
+| [`web/`](web/) | Static Vite and React page that reads the chains |
 
 ## License
 

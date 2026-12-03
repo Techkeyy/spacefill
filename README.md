@@ -44,7 +44,7 @@ Until then Spacefill retries on its backoff and gets `NotYet` back from the brid
 
 ## More live rescues, and the retry path on chain
 
-After the first rescue I adopted four more strangers' stuck withdrawals. Each row links the Desk event the Reactive callback produced.
+After the first rescue I rescued five more strangers' stuck withdrawals. Each row links the Desk event the Reactive callback produced.
 
 | Withdrawal | Amount | Adopt | What the callback did |
 |---|---|---|---|
@@ -52,6 +52,7 @@ After the first rescue I adopted four more strangers' stuck withdrawals. Each ro
 | `0x7a404e7f…3f3d` | 50 ETH | [`0x002e4617…0d45`](https://sepolia.etherscan.io/tx/0x002e461754338d2af395017ef7d37e109b981838a4f41f592b107b66623c0d45) | **NotYet**: the bridge checkpoint has not settled, so Spacefill backs off and retries: [`0x8895b39f…a3be`](https://sepolia.etherscan.io/tx/0x8895b39fd6241db69ea2d2e05652da5eab6319199915190de81b9909475fa3be) |
 | `0x92143428…305e` | 293 ETH | [`0xbd2456c8…9749`](https://sepolia.etherscan.io/tx/0xbd2456c818cae198f9ea10a686a12af54c87003f3ea213535fee941b16b99749) | **NotYet**, retrying: [`0x32e55b51…6442`](https://sepolia.etherscan.io/tx/0x32e55b5156d813e3044bf9a7f7476a35eba558e28261130e8bc4daa527616442) |. Then **Landed** by itself on a later retry: [`0xdb9641ee…9023`](https://sepolia.etherscan.io/tx/0xdb9641ee7682998138d40afd13c2439fd07f87216597231357b85f1a328f9023) |
 | `0x32d214dd…5c9a` | 120 ETH | [`0x33a5c8c6…21ed`](https://sepolia.etherscan.io/tx/0x33a5c8c69928a3d4469d9f8aa1f14642b311bc9cd7dbb5285ad869ed0c7c21ed) | **NotYet**, retrying: [`0x997c1454…e7be`](https://sepolia.etherscan.io/tx/0x997c1454225af9196f864b13ec328e2396b05f03566e2a7c2779106007fee7be) |
+| `0xc63b04a9…ade9` | 93.12 ETH | [`0x0d858ca1…5b3a`](https://sepolia.etherscan.io/tx/0x0d858ca12972c56de605f77e7568e8554dbd6802af3034956a1a46e39a155b3a), sent by pressing **Rescue** on the live page with a separate wallet | **Landed**, delivered, 21 Sepolia blocks later: [`0xcf27fb75…b3d2`](https://sepolia.etherscan.io/tx/0xcf27fb7596eeb40411ce3edb9b84e73932bbe9f7f1557df96455370d8d3ab3d2) |
 
 The 293 ETH row is the retry path finishing on chain: early attempts came back `NotYet`, and a later one landed it with no further action from anyone. The other two NotYet rows are on the same path. Open any of them on [spacefill.vercel.app](https://spacefill.vercel.app) to see where it stands right now.
 

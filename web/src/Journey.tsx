@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatEther, type Hex } from "viem";
-import { eth } from "./chain";
+import { eth, reactive } from "./chain";
 import type { FeedItem } from "./desk";
 import { reasonText } from "./desk";
 import { adopt, hasWallet, WalletError } from "./wallet";
@@ -87,7 +87,7 @@ export default function Journey({ resolved, meaning, status, statusError, landed
     } else if (s.ready === true) {
       if (scheduled) {
         headline = "Ready, Spacefill is finishing it";
-        sub = "It usually lands within a few minutes. This page updates by itself.";
+        sub = "Nothing more to do. It lands after Reactive's next check, which runs about every 18 minutes. This page updates by itself.";
       } else if (rescueAllowed) {
         headline = "Ready, and nobody has finished it";
         sub = "Rescue it and Spacefill finishes it for the owner.";
@@ -194,7 +194,7 @@ export default function Journey({ resolved, meaning, status, statusError, landed
       </ol>
       {s && (
         <p className="muted foot">
-          Read live from Ethereum Sepolia {fmtAge(now - s.checkedAt)} ago.{s.finalized ? "" : " Checking again every 15 seconds."}
+          Read live from Ethereum Sepolia.{s.finalized ? "" : " Checking again every 15 seconds."}
         </p>
       )}
     </section>
@@ -333,6 +333,69 @@ function stepSpacefill(s: Status | null): StepState {
   return "todo";
 }
 
+// The reactive contract wakes on Cron1000: an event on every Lasna block whose number is a multiple of 1000.
+const CRON_BLOCKS = 1000;
+
+/** When the last cron tick ran and how far apart ticks are, measured from Lasna's own block times. */
+function useCron(): { last: number; period: number } | null {
+  const [cron, setCron] = useState<{ last: number; period: number } | null>(null);
+  useEffect(() => {
+    let on = true;
+    const load = async () => {
+      try {
+        const head = await reactive.getBlockNumber();
+        const tick = head - (head % BigInt(CRON_BLOCKS));
+        const [a, b] = await Promise.all([tick - BigInt(CRON_BLOCKS), tick].map((n) => reactive.getBlock({ blockNumber: n })));
+        if (on) setCron({ last: Number(b.timestamp), period: Number(b.timestamp - a.timestamp) });
+      } catch {
+        // Keep the last reading. The schedule line below still shows.
+      }
+    };
+    void load();
+    const t = setInterval(load, 30_000);
+    return () => {
+      on = false;
+      clearInterval(t);
+    };
+  }, []);
+  return cron;
+}
+
+function NextCheck({ readyAt, attempts, bridgeReady }: { readyAt: number; attempts: number; bridgeReady: boolean }) {
+  const now = useNow();
+  const cron = useCron();
+  const tries = attempts > 0 ? `Attempts so far: ${attempts}.` : "No attempts yet.";
+  if (!cron || cron.period <= 0) {
+    return (
+      <p>
+        Scheduled for {fmtTime(readyAt)}. {tries}
+      </p>
+    );
+  }
+  // First tick that is both in the future and not before the job is due (jobs are due by 10 minute slot).
+  const due = Math.floor(readyAt / 600) * 600;
+  let next = cron.last + cron.period;
+  while (next < due) next += cron.period;
+  const left = next - now;
+  const justRan = bridgeReady && left > 0 && now - cron.last < 120 && cron.last >= due;
+  return (
+    <>
+      <p className="est">
+        {left <= 0 || justRan ? (
+          "Reactive's check is running. The finish usually lands about a minute later."
+        ) : (
+          <>
+            <span className="clock num">{fmtClock(left)}</span> <span className="muted">until Reactive next checks this one, about {fmtTime(next)}</span>
+          </>
+        )}
+      </p>
+      <p className="muted">
+        Spacefill has this one queued. {tries} {bridgeReady ? "The bridge is ready, so the next check should finish it." : "If the bridge is not ready by then, it tries again later."}
+      </p>
+    </>
+  );
+}
+
 function SpacefillText({ s }: { s: Status }) {
   if (s.jobError) return <p>Could not read Spacefill's job list right now. Trying again shortly.</p>;
   const j = s.job;
@@ -347,11 +410,7 @@ function SpacefillText({ s }: { s: Status }) {
   }
   if (j.status === 1) return <p>Tracking. Spacefill has seen the withdrawal and is waiting for it to be proven.</p>;
   if (j.status === 2) {
-    return (
-      <p>
-        Scheduled for {fmtTime(j.readyAt)}.{j.attempts > 0 ? ` Attempts so far: ${j.attempts}.` : " No attempts yet."}
-      </p>
-    );
+    return <NextCheck readyAt={j.readyAt} attempts={j.attempts} bridgeReady={s.ready === true} />;
   }
   if (s.finalized) return <p>Closed. The withdrawal was finished.</p>;
   return <p>Closed. Spacefill does not finish this one, so you can finish it yourself on the bridge.</p>;
@@ -396,7 +455,7 @@ function Rescue({ resolved, onChanged }: { resolved: Resolved; onChanged: () => 
     return (
       <div className="rescue" role="status">
         <p>
-          <strong>Spacefill picked it up.</strong> It usually lands within a few minutes once ready.{" "}
+          <strong>Spacefill picked it up.</strong> It lands after Reactive's next check, about every 18 minutes.{" "}
           <Ext href={txUrl("sepolia", st.tx)}>View your transaction</Ext>
         </p>
       </div>

@@ -5,7 +5,7 @@
   Type: Fraunces for the voice, IBM Plex Sans for the interface and numbers, IBM Plex Mono for eyebrows and hashes.
 */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg: #f4f0e6;
   --surface: #fbf9f3;
   --ink: #14171f;
@@ -34,23 +34,6 @@
   --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
   --nav-h: 64px;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f1218;
-    --surface: #171b24;
-    --ink: #f1eee6;
-    --muted: #aab1bf;
-    --line: #2c3240;
-    --panel: #1c212c;
-    --panel-ink: #f1eee6;
-    --panel-muted: #aab1bf;
-    --panel-line: #353d4d;
-    --ok: #62d596;
-    --wait: #f0b45a;
-    --bad: #ff9088;
-  }
 }
 
 * {
@@ -227,12 +210,6 @@ ol {
   border-color: var(--fill-ink);
 }
 
-@media (prefers-color-scheme: dark) {
-  .btn.primary {
-    border-color: var(--fill);
-  }
-}
-
 .btn.primary:hover:not(:disabled) {
   background: #ffd96b;
 }
@@ -303,13 +280,6 @@ ol {
 
 .logo-mark .lm-dot {
   fill: var(--fill);
-}
-
-@media (prefers-color-scheme: dark) {
-  .logo-mark .lm-bg {
-    fill: var(--surface);
-    stroke: var(--line);
-  }
 }
 
 .nav {

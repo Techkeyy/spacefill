@@ -6,6 +6,7 @@ import { CHAIN_LIST, README_PROOF, REPO } from "./config";
 import { useDesks, useStuck } from "./data";
 import { useFeed, type Row } from "./feed";
 import { useLanding } from "./landing-data";
+import { useReveal } from "./reveal";
 import { Link } from "./router";
 import { ChainBadge, Ext } from "./ui";
 import { appLink, fmtAge, fmtEth, shortAddr, short, txUrl } from "./util";
@@ -15,6 +16,7 @@ const CENSUS = `${REPO}/tree/main/census`;
 export default function Landing() {
   const desks = useDesks();
   const loop = useLanding(desks);
+  useReveal();
   return (
     <main id="main">
       <Hero />

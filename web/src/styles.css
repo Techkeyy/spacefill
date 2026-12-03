@@ -1563,6 +1563,11 @@ input::placeholder {
   transform: scale(0.992);
 }
 
+.stuck-row .chain-badge,
+.stuck-row .ready {
+  justify-self: start;
+}
+
 .stuck-row .go {
   grid-column: 6;
 }

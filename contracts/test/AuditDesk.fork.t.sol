@@ -136,12 +136,12 @@ contract AuditDeskForkTest is Test {
         assertFalse(IOptimismPortal(PORTAL).finalizedWithdrawals(HASH));
     }
 
-    /// Gas: the reactive contract requests L + L/31 + 600k; the proxy withholds ~200k. The real withdrawal must
-    /// land with requested - 200k, and still with requested - 260k (margin).
+    /// Gas: the reactive contract requests L + L/31 + 1M; the proxy withholds ~200k. The real withdrawal must
+    /// land with requested - 200k, and still with requested - 500k (margin for extra proof submitters).
     function test_audit_gasThreshold_realWithdrawal() public {
         WithdrawalTransaction memory w = _real();
         bytes memory cd = abi.encodeCall(SpacefillDesk.land, (reactive, w));
-        uint256 requested = w.gasLimit + w.gasLimit / 31 + 600_000;
+        uint256 requested = w.gasLimit + w.gasLimit / 31 + 1_000_000;
         uint256 delivered = requested - 200_000;
 
         uint256 lo = 300_000;
@@ -162,9 +162,9 @@ contract AuditDeskForkTest is Test {
         assertTrue(fin, "lands at requested - 200k");
         assertTrue(paid, "recipient paid at requested - 200k");
 
-        (fin, paid, used) = _tryLand(cd, requested - 260_000);
-        assertTrue(fin, "lands at requested - 260k");
-        assertTrue(paid, "recipient paid at requested - 260k");
+        (fin, paid, used) = _tryLand(cd, requested - 500_000);
+        assertTrue(fin, "lands at requested - 500k");
+        assertTrue(paid, "recipient paid at requested - 500k");
 
         // Sweep around the threshold: whenever finalized, recipient must have been paid (no success=false burn).
         for (uint256 g = hi - 20_000; g < hi + 200_000; g += 2_500) {

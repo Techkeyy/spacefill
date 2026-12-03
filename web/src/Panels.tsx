@@ -1,20 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatEther, parseEther, type Hex } from "viem";
 import { eth } from "./chain";
-import { DESK_ADDRESS, POLL_MS } from "./config";
+import { POLL_MS, type ChainCfg } from "./config";
 import { readPool, type Pool } from "./desk";
+import { ChainBadge, Ext } from "./ui";
 import { addrUrl, short, txUrl } from "./util";
 import { topUp, WalletError } from "./wallet";
 
-export const openLink = (w: string) => `?w=${w}`;
-
-const NotDeployed = ({ what }: { what: string }) => (
-  <p className="muted">Not deployed yet. {what} will appear here once Spacefill goes live on Sepolia.</p>
-);
-
-// ---------- Sponsor pool ----------
-
-export function PoolPanel() {
+/** The sponsor pool of one Desk: balance, debt and a top up. */
+export function PoolPanel({ cfg }: { cfg: ChainCfg }) {
   const [pool, setPool] = useState<Pool | null>(null);
   const [err, setErr] = useState(false);
   const [amount, setAmount] = useState("0.01");
@@ -22,15 +16,14 @@ export function PoolPanel() {
 
   const load = useCallback(async () => {
     try {
-      setPool(await readPool());
+      setPool(await readPool(cfg));
       setErr(false);
     } catch {
       setErr(true);
     }
-  }, []);
+  }, [cfg]);
 
   useEffect(() => {
-    if (!DESK_ADDRESS) return;
     void load();
     const t = setInterval(load, POLL_MS * 2);
     return () => clearInterval(t);
@@ -48,7 +41,7 @@ export function PoolPanel() {
     if (!wei) return;
     setSt({ k: "wallet" });
     try {
-      const tx = await topUp(wei);
+      const tx = await topUp(cfg, wei);
       setSt({ k: "sent", tx });
       await eth.waitForTransactionReceipt({ hash: tx });
       setSt({ k: "done", tx });
@@ -58,13 +51,14 @@ export function PoolPanel() {
     }
   }
 
+  const id = `amt-${cfg.key}`;
   return (
-    <section aria-labelledby="pool-h" className="block">
-      <h2 id="pool-h">Gas pool</h2>
-      <p className="lede">Pays the gas for finishing withdrawals. Anyone can top it up.</p>
-      {!DESK_ADDRESS ? (
-        <NotDeployed what="The pool balance" />
-      ) : err && !pool ? (
+    <section aria-labelledby={`pool-${cfg.key}`} className="pool">
+      <div className="pool-head">
+        <h3 id={`pool-${cfg.key}`}>Gas pool</h3>
+        <ChainBadge chain={cfg} />
+      </div>
+      {err && !pool ? (
         <p className="error">Could not read the pool right now.</p>
       ) : !pool ? (
         <p className="muted">Reading the pool...</p>
@@ -73,32 +67,35 @@ export function PoolPanel() {
           <p className="big num">
             {Number(formatEther(pool.balance)).toLocaleString(undefined, { maximumFractionDigits: 4 })} <span>ETH</span>
           </p>
+          <p className="muted">
+            Debt to the callback proxy: <span className="num">{Number(formatEther(pool.debt)).toLocaleString(undefined, { maximumFractionDigits: 6 })}</span> ETH
+          </p>
           {pool.debt > 0n && (
             <p className="warn" role="status">
               Paused: the pool ran dry. Jobs wait and resume after a top-up.
             </p>
           )}
-          <p className="muted">
-            Desk <a href={addrUrl("sepolia", DESK_ADDRESS)} target="_blank" rel="noreferrer"><code>{short(DESK_ADDRESS)}</code></a>
-          </p>
-          <div className="topup">
-            <label htmlFor="amt">Top up (Sepolia ETH)</label>
-            <div className="row">
-              <input id="amt" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={!wei} />
-              <button className="btn" onClick={go} disabled={!wei || st.k === "wallet" || st.k === "sent"}>
-                {st.k === "wallet" ? "Confirm in wallet" : st.k === "sent" ? "Confirming..." : "Top up"}
-              </button>
-            </div>
-            {!wei && <p className="error">Enter an amount above zero, like 0.01.</p>}
-            {st.k === "done" && st.tx && (
-              <p role="status">
-                Added to the pool. <a href={txUrl("sepolia", st.tx)} target="_blank" rel="noreferrer">View transaction</a>
-              </p>
-            )}
-            {st.k === "error" && <p role="alert" className="error">{st.msg}</p>}
-          </div>
         </>
       )}
+      <p className="muted">
+        Desk <Ext href={addrUrl("sepolia", cfg.desk)}><code>{short(cfg.desk)}</code></Ext>. Pays the gas for finishing withdrawals. Anyone can top it up.
+      </p>
+      <div className="topup">
+        <label htmlFor={id}>Top up (Sepolia ETH)</label>
+        <div className="row">
+          <input id={id} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={!wei} />
+          <button className="btn" onClick={go} disabled={!wei || st.k === "wallet" || st.k === "sent"}>
+            {st.k === "wallet" ? "Confirm in wallet" : st.k === "sent" ? "Confirming..." : "Top up"}
+          </button>
+        </div>
+        {!wei && <p className="error">Enter an amount above zero, like 0.01.</p>}
+        {st.k === "done" && st.tx && (
+          <p role="status">
+            Added to the pool. <Ext href={txUrl("sepolia", st.tx)}>View transaction</Ext>
+          </p>
+        )}
+        {st.k === "error" && <p role="alert" className="error">{st.msg}</p>}
+      </div>
     </section>
   );
 }

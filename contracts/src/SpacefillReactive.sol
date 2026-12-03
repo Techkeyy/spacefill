@@ -40,7 +40,7 @@ contract SpacefillReactive is AbstractReactive {
     uint256 public constant ENTRY_BUDGET = 40;
     uint256 public constant MIN_GAS_LEFT = 150_000;
     uint256 public constant MAX_BACKOFF = 6 hours;
-    uint256 public constant MIN_CALLBACK_GAS = 600_000;
+    uint256 public constant MIN_CALLBACK_GAS = 1_000_000;
     uint256 public constant MAX_CALLBACK_GAS = 10_000_000;
 
     uint256 public constant REASON_FINALIZED = 1;
@@ -265,10 +265,10 @@ contract SpacefillReactive is AbstractReactive {
         });
 
         // The portal needs L + L/63 (63/64 rule), the proxy withholds ~200k and the relayed message needs
-        // headroom, so ask for L + L/31 + 600k, within [MIN, MAX].
+        // headroom, so ask for L + L/31 + 1M, within [MIN, MAX].
         uint256 gas = MAX_CALLBACK_GAS;
         if (wtx.gasLimit < MAX_CALLBACK_GAS) {
-            gas = wtx.gasLimit + wtx.gasLimit / 31 + 600_000;
+            gas = wtx.gasLimit + wtx.gasLimit / 31 + 1_000_000;
             if (gas < MIN_CALLBACK_GAS) gas = MIN_CALLBACK_GAS;
             if (gas > MAX_CALLBACK_GAS) gas = MAX_CALLBACK_GAS;
         }

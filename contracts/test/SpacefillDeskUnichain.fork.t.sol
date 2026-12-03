@@ -48,8 +48,11 @@ contract SpacefillDeskUnichainForkTest is Test {
         WithdrawalTransaction memory w = _real();
         vm.expectEmit(true, false, false, true, address(desk));
         emit Landed(HASH, L1_MESSENGER, w.value, true);
+        // What SpacefillReactive requests, minus ~200k withheld by the proxy and 300k of margin. The first live
+        // Unichain pair asked for only L + L/31 + 600k and was Blocked ("SafeCall: Not enough gas").
+        uint256 budget = w.gasLimit + w.gasLimit / 31 + 1_000_000 - 500_000;
         vm.prank(PROXY);
-        desk.land{gas: 2_000_000}(reactive, w);
+        desk.land{ gas: budget }(reactive, w);
         assertTrue(IOptimismPortal(PORTAL).finalizedWithdrawals(HASH));
         vm.expectEmit(true, false, false, false, address(desk));
         emit AlreadyLanded(HASH);

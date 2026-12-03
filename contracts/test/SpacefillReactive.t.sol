@@ -234,7 +234,7 @@ contract SpacefillReactiveTest is Test {
         ISystemContract.CallbackConfiguration_V_1_0 memory cb = sys.callbackAt(0);
         assertEq(cb.chainId, L1);
         assertEq(cb.recipient, desk);
-        assertEq(uint256(cb.gasLimit), 806_451);
+        assertEq(uint256(cb.gasLimit), 1_206_451);
         assertEq(bytes4(cb.payload), SpacefillDesk.land.selector);
 
         bytes memory args = new bytes(cb.payload.length - 4);
@@ -258,8 +258,8 @@ contract SpacefillReactiveTest is Test {
         _react(_adoptedLog(desk, a));
         _react(_adoptedLog(desk, b));
         _cron();
-        assertEq(sys.callbackAt(0).gasLimit, 600_010);
-        assertEq(uint256(sys.callbackAt(1).gasLimit), 1_632_258);
+        assertEq(sys.callbackAt(0).gasLimit, 1_000_010);
+        assertEq(uint256(sys.callbackAt(1).gasLimit), 2_032_258);
     }
 
     function test_retryBackoff_reschedules() public {

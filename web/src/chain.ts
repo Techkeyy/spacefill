@@ -1,6 +1,6 @@
-import { createPublicClient, defineChain, fallback, http, parseAbi } from "viem";
-import { baseSepolia, sepolia } from "viem/chains";
-import { LASNA_ID, RPCS } from "./config";
+import { createPublicClient, defineChain, fallback, http, parseAbi, type PublicClient } from "viem";
+import { sepolia } from "viem/chains";
+import { CHAINS, LASNA_ID, RPCS, type ChainKey } from "./config";
 
 export const lasna = defineChain({
   id: LASNA_ID,
@@ -12,9 +12,21 @@ export const lasna = defineChain({
 const transport = (urls: string[]) =>
   fallback(urls.map((u) => http(u, { timeout: 15_000 })), { retryCount: 1 });
 
+const l2Chain = (key: ChainKey) =>
+  defineChain({
+    id: CHAINS[key].l2Id,
+    name: CHAINS[key].name,
+    nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+    rpcUrls: { default: { http: CHAINS[key].l2Rpcs } },
+  });
+
 export const eth = createPublicClient({ chain: sepolia, transport: transport(RPCS.sepolia) });
-export const base = createPublicClient({ chain: baseSepolia, transport: transport(RPCS.baseSepolia) });
 export const reactive = createPublicClient({ chain: lasna, transport: transport(RPCS.lasna) });
+/** One read-only client per L2. */
+export const l2: Record<ChainKey, PublicClient> = {
+  base: createPublicClient({ chain: l2Chain("base"), transport: transport(CHAINS.base.l2Rpcs) }) as PublicClient,
+  unichain: createPublicClient({ chain: l2Chain("unichain"), transport: transport(CHAINS.unichain.l2Rpcs) }) as PublicClient,
+};
 
 const tuple = "(uint256 nonce, address sender, address target, uint256 value, uint256 gasLimit, bytes data)";
 
@@ -85,5 +97,12 @@ export const reactiveAbi = [
     ],
   },
 ] as const;
+
+export const reactiveEvents = parseAbi([
+  "event Tracked(bytes32 indexed hash)",
+  "event Scheduled(bytes32 indexed hash, uint64 readyAt)",
+  "event Dispatched(bytes32 indexed hash, uint32 attempts)",
+  "event Closed(bytes32 indexed hash, uint256 reason)",
+]);
 
 export const proxyAbi = parseAbi(["function debt(address) view returns (uint256)"]);

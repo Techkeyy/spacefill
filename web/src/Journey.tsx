@@ -1,10 +1,22 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatEther, type Hex } from "viem";
 import { eth } from "./chain";
-import { BRIDGE_DOCS, DESK_ADDRESS, GAME_SETTLE_SECONDS, REACTIVE_ADDRESS } from "./config";
-import { addrUrl, fmtDuration, fmtTime, short, txUrl } from "./util";
+import type { FeedItem } from "./desk";
+import { reasonText } from "./desk";
 import { adopt, hasWallet, WalletError } from "./wallet";
+import { Addr, ChainBadge, Ext } from "./ui";
+import { fmtAge, fmtClock, fmtDuration, fmtTime, l2TxUrl, short, txUrl } from "./util";
 import type { Landed, Meaning, Resolved, Status } from "./withdrawal";
+
+/** Wall clock in unix seconds, ticking once a second. */
+export function useNow(): number {
+  const [n, setN] = useState(() => Math.floor(Date.now() / 1000));
+  useEffect(() => {
+    const t = setInterval(() => setN(Math.floor(Date.now() / 1000)), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return n;
+}
 
 type StepState = "done" | "current" | "todo" | "warn";
 
@@ -23,18 +35,6 @@ function Step({ state, title, children, ours }: { state: StepState; title: strin
   );
 }
 
-const Ext = ({ href, children }: { href: string; children: ReactNode }) => (
-  <a href={href} target="_blank" rel="noreferrer">
-    {children}
-  </a>
-);
-
-const Addr = ({ a }: { a: string }) => (
-  <Ext href={addrUrl("sepolia", a)}>
-    <code>{short(a, 8, 6)}</code>
-  </Ext>
-);
-
 type Props = {
   resolved: Resolved;
   meaning: Meaning | null;
@@ -44,18 +44,18 @@ type Props = {
   landedLooked: boolean;
   proveTx: Hex | null;
   adoptedTx: Hex | null;
+  lastDesk: FeedItem | null;
   onChanged: () => void;
 };
 
-export default function Journey({ resolved, meaning, status, statusError, landed, landedLooked, proveTx, adoptedTx, onChanged }: Props) {
-  const { wtx, hash, origin } = resolved;
+export default function Journey({ resolved, meaning, status, statusError, landed, landedLooked, proveTx, adoptedTx, lastDesk, onChanged }: Props) {
+  const { cfg, wtx, hash, origin } = resolved;
   const s = status;
-  const deployed = !!DESK_ADDRESS && !!REACTIVE_ADDRESS;
+  const now = useNow();
   const job = s?.job ?? null;
   const scheduled = job?.status === 2;
   const closed = job?.status === 3;
-  const rescueAllowed = !!s && deployed && s.proven && !s.finalized && s.inScope && !scheduled && !closed;
-  const now = Math.floor(Date.now() / 1000);
+  const rescueAllowed = !!s && s.proven && !s.finalized && s.inScope && !scheduled && !closed;
 
   // Headline: one sentence that says where this withdrawal stands.
   let headline = "Checking the chain";
@@ -70,8 +70,8 @@ export default function Journey({ resolved, meaning, status, statusError, landed
       const us = !!landed?.bySpacefill;
       headline = us ? "Finished by Spacefill" : "Landed";
       sub = us
-        ? "Nobody had to come back for it. The funds were paid out to the recipient by the bridge."
-        : "The funds were paid out to the recipient by the bridge.";
+        ? "Nobody had to come back for it. The bridge paid the funds out to the recipient."
+        : "The bridge paid the funds out to the recipient.";
       tone = "ok";
     } else if (!s.proven) {
       headline = "Not proven yet";
@@ -94,7 +94,7 @@ export default function Journey({ resolved, meaning, status, statusError, landed
         tone = "act";
       } else {
         headline = "Ready to finish";
-        sub = deployed ? "Spacefill will pick it up." : "Spacefill is not deployed yet, so it cannot be rescued here.";
+        sub = "Spacefill will pick it up.";
       }
     } else {
       headline = "Proven";
@@ -102,34 +102,39 @@ export default function Journey({ resolved, meaning, status, statusError, landed
     }
   }
 
+  const stage = journeyStage(s);
+
   return (
     <section aria-labelledby="journey-h" className="journey">
       <div className={`summary ${tone}`} role="status" aria-live="polite">
+        <div className="summary-top">
+          <ChainBadge chain={cfg} />
+          {meaning && <span className="summary-amt num">{meaning.amount ?? "Bridge message"}</span>}
+        </div>
         <h2 id="journey-h">{headline}</h2>
         <p>{sub}</p>
         {s && rescueAllowed && <Rescue resolved={resolved} onChanged={onChanged} />}
         {s && !s.proven && (
           <p className="actions">
-            <a className="btn primary" href={BRIDGE_DOCS} target="_blank" rel="noreferrer">
-              Open the Base bridge to prove it
-            </a>
+            <Ext href={cfg.bridgeUrl} className="btn primary">
+              Open the {cfg.label} bridge to prove it
+            </Ext>
           </p>
         )}
       </div>
 
       <ol className="steps">
-        <Step state="done" title="Started on Base">
-          <p>
-            {meaning ? <Meaningful m={meaning} wtx={wtx} /> : "Reading what this withdrawal does..."}
-          </p>
+        <Step state="done" title={`Started on ${cfg.label}`}>
+          <p>{meaning ? <Meaningful m={meaning} wtx={wtx} /> : "Reading what this withdrawal does..."}</p>
           <p className="muted">
             {origin.kind === "l2" ? (
               <>
-                Base Sepolia block {origin.block.toString()}, {fmtTime(origin.time)}.{" "}
-                <Ext href={txUrl("baseSepolia", origin.txHash)}>View on Base</Ext>
+                {cfg.name} block {origin.block.toString()}, {fmtTime(origin.time)}. <Ext href={l2TxUrl(cfg.key, origin.txHash)}>View on {cfg.label}</Ext>
               </>
+            ) : origin.kind === "prove" ? (
+              `Opened from the prove transaction, so the original ${cfg.label} transaction is not shown.`
             ) : (
-              "Opened from the prove transaction, so the original Base transaction is not shown."
+              `Opened from its withdrawal ID, as recorded when it was rescued. The original ${cfg.label} transaction is not shown.`
             )}
           </p>
           <p className="muted">
@@ -137,19 +142,23 @@ export default function Journey({ resolved, meaning, status, statusError, landed
           </p>
         </Step>
 
-        <ProvenStep s={s} proveTx={proveTx} now={now} />
-        <WindowStep s={s} now={now} />
+        <ProvenStep s={s} proveTx={proveTx} now={now} cfgLabel={cfg.label} bridgeUrl={cfg.bridgeUrl} />
+        <WindowStep s={s} now={now} cfgKey={cfg.key} current={stage === "window"} />
 
-        <Step state={stepSpacefill(s, deployed)} title="Spacefill" ours>
-          {!deployed && <p>Spacefill is not deployed yet, so nothing is tracking this withdrawal.</p>}
+        <Step state={stepSpacefill(s)} title="Spacefill" ours>
           {s && !s.inScope && (
             <p>
-              Spacefill skips this one. It only finishes standard bridge messages (up to 768 bytes) and plain ETH of at
-              least 0.001 ETH sent to ordinary wallets. Finishing other kinds at the wrong moment can lose them, and tiny
-              amounts would cost more to finish than they are worth.
+              Spacefill skips this one. It only finishes standard bridge messages (up to 768 bytes) and plain ETH of at least 0.001 ETH sent to
+              ordinary wallets. Finishing other kinds at the wrong moment can lose them, and tiny amounts would cost more to finish than they are worth.
             </p>
           )}
-          {deployed && s?.inScope && <SpacefillText s={s} />}
+          {s?.inScope && <SpacefillText s={s} />}
+          {lastDesk && (lastDesk.kind === "Blocked" || lastDesk.kind === "NotYet") && !s?.finalized && (
+            <p className="muted">
+              Last callback: {lastDesk.kind === "Blocked" ? "blocked" : "tried a little early"}
+              {reasonText(lastDesk.reason) ? ` (${reasonText(lastDesk.reason)})` : ""}. <Ext href={txUrl("sepolia", lastDesk.txHash)}>View it</Ext>
+            </p>
+          )}
           {adoptedTx && (
             <p className="muted">
               Rescue requested. <Ext href={txUrl("sepolia", adoptedTx)}>View the rescue transaction</Ext>
@@ -185,11 +194,20 @@ export default function Journey({ resolved, meaning, status, statusError, landed
       </ol>
       {s && (
         <p className="muted foot">
-          Read live from Ethereum Sepolia at {fmtTime(s.checkedAt)}.{s.finalized ? "" : " Checking again every 15 seconds."}
+          Read live from Ethereum Sepolia {fmtAge(now - s.checkedAt)} ago.{s.finalized ? "" : " Checking again every 15 seconds."}
         </p>
       )}
     </section>
   );
+}
+
+type Stage = "proof" | "window" | "spacefill" | "done" | null;
+function journeyStage(s: Status | null): Stage {
+  if (!s) return null;
+  if (s.finalized) return "done";
+  if (!s.proven) return "proof";
+  if (s.ready === false) return "window";
+  return "spacefill";
 }
 
 function Meaningful({ m, wtx }: { m: Meaning; wtx: { value: bigint; target: string } }) {
@@ -213,21 +231,22 @@ function Meaningful({ m, wtx }: { m: Meaning; wtx: { value: bigint; target: stri
       </>
     );
   }
-  return (
-    <>
-      A bridge message to the Base bridge on Ethereum, carrying {formatEther(wtx.value)} ETH. Its contents could not be read.
-    </>
-  );
+  return <>A bridge message to the bridge on Ethereum, carrying {formatEther(wtx.value)} ETH. Its contents could not be read.</>;
 }
 
-function ProvenStep({ s, proveTx, now }: { s: Status | null; proveTx: Hex | null; now: number }) {
-  if (!s) return <Step state="todo" title="Proven on Ethereum"><p className="muted">Checking...</p></Step>;
+function ProvenStep({ s, proveTx, now, cfgLabel, bridgeUrl }: { s: Status | null; proveTx: Hex | null; now: number; cfgLabel: string; bridgeUrl: string }) {
+  if (!s)
+    return (
+      <Step state="todo" title="Proven on Ethereum">
+        <p className="muted">Checking...</p>
+      </Step>
+    );
   if (!s.proven) {
     return (
       <Step state="warn" title="Not proven yet">
         <p>Proving is the one step you still do yourself.</p>
         <p className="muted">
-          Use the official Base bridge to prove it. <Ext href={BRIDGE_DOCS}>Open the bridge</Ext>
+          Use the official {cfgLabel} bridge to prove it. <Ext href={bridgeUrl}>Open the bridge</Ext>
         </p>
       </Step>
     );
@@ -245,14 +264,13 @@ function ProvenStep({ s, proveTx, now }: { s: Status | null; proveTx: Hex | null
         .
       </p>
       <p className="muted">
-        {s.proofCount} proof{s.proofCount === 1 ? "" : "s"} on record.{" "}
-        {proveTx && <Ext href={txUrl("sepolia", proveTx)}>View the prove transaction</Ext>}
+        {s.proofCount} proof{s.proofCount === 1 ? "" : "s"} on record. {proveTx && <Ext href={txUrl("sepolia", proveTx)}>View the prove transaction</Ext>}
       </p>
     </Step>
   );
 }
 
-function WindowStep({ s, now }: { s: Status | null; now: number }) {
+function WindowStep({ s, now, cfgKey, current }: { s: Status | null; now: number; cfgKey: "base" | "unichain"; current: boolean }) {
   if (!s || !s.proven) {
     return (
       <Step state="todo" title="Bridge safety window">
@@ -269,35 +287,45 @@ function WindowStep({ s, now }: { s: Status | null; now: number }) {
   }
   if (s.ready === true) {
     return (
-      <Step state="done" title="Ready to finish">
+      <Step state="done" title="Safety window cleared">
         <p>The bridge confirms this withdrawal can be finished now.</p>
       </Step>
     );
   }
-  const created = s.game?.createdAt;
-  const est = created ? created + GAME_SETTLE_SECONDS : null;
+  const est = s.estReady;
+  const left = est ? est - now : null;
   return (
-    <Step state={s.checkError ? "warn" : "current"} title="Not ready yet">
+    <Step state={s.checkError ? "warn" : current ? "current" : "todo"} title="Bridge safety window">
       {s.checkError ? (
         <p>Could not check the bridge just now. Trying again shortly.</p>
       ) : (
         <>
           <p>The bridge is still waiting for the checkpoint behind this proof to settle.</p>
-          {est && (
-            <p>
-              Estimated ready {fmtTime(est)}
-              {est > now ? ` (in about ${fmtDuration(est - now)})` : ", which has passed. The bridge has not confirmed yet"}.
+          {est && left != null && (
+            <p className="countdown" aria-live="off">
+              {left > 0 ? (
+                <>
+                  <span className="clock num">{fmtClock(left)}</span> <span className="muted">until the estimated ready time, {fmtTime(est)}</span>
+                </>
+              ) : (
+                <>
+                  Estimated ready time was {fmtTime(est)}. <span className="muted">It has passed, but the bridge has not confirmed yet.</span>
+                </>
+              )}
             </p>
           )}
-          <p className="muted">This is an estimate. Base Sepolia checkpoints currently settle about 5 days after they are posted.</p>
+          <p className="muted">
+            Estimate only. {cfgKey === "base" ? "Base Sepolia checkpoints settle about 120 hours after they are posted." : "Unichain Sepolia needs the proof to mature for 7 days and its checkpoint about 3.5 days."}{" "}
+            The bridge's own readiness check decides, and this page asks it every 15 seconds.
+          </p>
         </>
       )}
     </Step>
   );
 }
 
-function stepSpacefill(s: Status | null, deployed: boolean): StepState {
-  if (!s || !deployed) return "todo";
+function stepSpacefill(s: Status | null): StepState {
+  if (!s) return "todo";
   if (s.finalized) return "done";
   if (!s.inScope) return "warn";
   if (s.job?.status === 2) return "current";
@@ -351,7 +379,7 @@ function Rescue({ resolved, onChanged }: { resolved: Resolved; onChanged: () => 
   async function go() {
     setSt({ k: "wallet" });
     try {
-      const tx = await adopt(resolved.wtx);
+      const tx = await adopt(resolved.cfg, resolved.wtx);
       if (!alive.current) return;
       setSt({ k: "sent", tx });
       await eth.waitForTransactionReceipt({ hash: tx });
@@ -377,9 +405,7 @@ function Rescue({ resolved, onChanged }: { resolved: Resolved; onChanged: () => 
   const busy = st.k === "wallet" || st.k === "sent";
   return (
     <div className="rescue">
-      {st.k === "idle" && (
-        <p className="muted">Your wallet will ask you to send one small Sepolia transaction. Spacefill pays to finish the withdrawal.</p>
-      )}
+      {st.k === "idle" && <p className="muted">Your wallet will ask you to send one small Sepolia transaction to the {resolved.cfg.label} Desk. Spacefill pays to finish the withdrawal.</p>}
       {st.k === "wallet" && <p role="status">Waiting for your wallet. Confirm the transaction there.</p>}
       {st.k === "sent" && (
         <p role="status">

@@ -1,7 +1,7 @@
 import { createWalletClient, custom, type Address, type EIP1193Provider, type Hex } from "viem";
 import { sepolia } from "viem/chains";
 import { deskAbi, eth } from "./chain";
-import { DESK_ADDRESS, SEPOLIA_ID, RPCS } from "./config";
+import { RPCS, SEPOLIA_ID, type ChainCfg } from "./config";
 import type { WTx } from "./withdrawal";
 
 declare global {
@@ -74,24 +74,22 @@ function mapError(e: unknown): WalletError {
   return new WalletError(any.shortMessage ?? "The transaction failed. Nothing changed on your withdrawal.");
 }
 
-/** Asks the Desk to finish an already proven withdrawal. Returns the transaction hash once sent. */
-export async function adopt(wtx: WTx): Promise<Hex> {
-  if (!DESK_ADDRESS) throw new WalletError("Spacefill is not deployed yet.");
+/** Asks the chain's Desk to finish an already proven withdrawal. Returns the transaction hash once sent. */
+export async function adopt(cfg: ChainCfg, wtx: WTx): Promise<Hex> {
   const { client, account } = await connect();
   try {
     // Simulating first turns contract reverts into readable errors before the wallet opens.
-    await eth.simulateContract({ address: DESK_ADDRESS, abi: deskAbi, functionName: "adopt", args: [wtx], account });
-    return await client.writeContract({ address: DESK_ADDRESS, abi: deskAbi, functionName: "adopt", args: [wtx], account });
+    await eth.simulateContract({ address: cfg.desk, abi: deskAbi, functionName: "adopt", args: [wtx], account });
+    return await client.writeContract({ address: cfg.desk, abi: deskAbi, functionName: "adopt", args: [wtx], account });
   } catch (e) {
     throw mapError(e);
   }
 }
 
-export async function topUp(amountWei: bigint): Promise<Hex> {
-  if (!DESK_ADDRESS) throw new WalletError("Spacefill is not deployed yet.");
+export async function topUp(cfg: ChainCfg, amountWei: bigint): Promise<Hex> {
   const { client, account } = await connect();
   try {
-    return await client.sendTransaction({ account, to: DESK_ADDRESS, value: amountWei });
+    return await client.sendTransaction({ account, to: cfg.desk, value: amountWei });
   } catch (e) {
     throw mapError(e);
   }

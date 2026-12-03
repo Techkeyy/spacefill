@@ -1,46 +1,7 @@
 {
- "generatedAt": 1796247113,
+ "generatedAt": 1796283136,
  "days": 14,
  "entries": [
-  {
-   "hash": "0x476d483bf359f166d598e225aacacc679511bcaeb017bef511a47cfb157808d0",
-   "proveTx": "0xb0229541e85ed2e66886b90d6706ed56fa967cf459774b6a54c307534517617f",
-   "provedAt": 1794990108,
-   "prover": "0x2a1d54b133d5b25b1a39def0f4fad638ea2278c2",
-   "sender": "0x4200000000000000000000000000000000000007",
-   "kind": "eth",
-   "to": "0x2a1d54B133D5b25b1A39def0F4Fad638eA2278C2",
-   "from": "0x2a1d54B133D5b25b1A39def0F4Fad638eA2278C2",
-   "amount": "0.014973957092745309",
-   "wei": "14973957092745309",
-   "symbol": "ETH"
-  },
-  {
-   "hash": "0xc5fb8f34fa946f53842dc2dea569fa4247df7bf936dfaed4c9c8f2580ab4c22f",
-   "proveTx": "0x50c21f35ccc04a0231b8f8215ff294c75812936ce20c608b7ad33114674d9b63",
-   "provedAt": 1794992808,
-   "prover": "0x3ce44ae0a7dad9149883ac49f25e6374b867cfe5",
-   "sender": "0x4200000000000000000000000000000000000007",
-   "kind": "eth",
-   "to": "0x3cE44AE0a7dAd9149883AC49f25e6374b867cfe5",
-   "from": "0x3cE44AE0a7dAd9149883AC49f25e6374b867cfe5",
-   "amount": "4.999994649985",
-   "wei": "4999994649985000000",
-   "symbol": "ETH"
-  },
-  {
-   "hash": "0x488ce7c30193d6d05d371c020189eb21c7e1bada2d85dd0c1708ee5d7b97d56c",
-   "proveTx": "0xdfea7b94bcc45764663fcd04c6575ba782eba3d9562589738f0fbf2a57393d44",
-   "provedAt": 1794995316,
-   "prover": "0xe635ee2a3ee6c2240e6e1fa145e24f8f48690919",
-   "sender": "0x4200000000000000000000000000000000000007",
-   "kind": "eth",
-   "to": "0xE635EE2a3eE6C2240e6E1FA145E24F8F48690919",
-   "from": "0xE635EE2a3eE6C2240e6E1FA145E24F8F48690919",
-   "amount": "0.799995786898499859",
-   "wei": "799995786898499859",
-   "symbol": "ETH"
-  },
   {
    "hash": "0x343631a6f1bca4918b8f4d6e2bfd01849ee3f4f946dd31f53d69be45675c792b",
    "proveTx": "0xdef46db5226ebce0931317a03132e613b902e02dc1d480f909b157e4743d23d3",
@@ -393,19 +354,6 @@
    "symbol": "ETH"
   },
   {
-   "hash": "0xc2921d0a1c62dbb3f33b136887f975df9a71b18b1ff9b151945f686ae8cd22d0",
-   "proveTx": "0x8d8c2d8bb8f1809a3eeede5ef7a5d33cec734895bfb41d23b2b02c3022824528",
-   "provedAt": 1795688292,
-   "prover": "0xf221d52d28dfbb731919fa9bac1b4d219b2bc83d",
-   "sender": "0x4200000000000000000000000000000000000007",
-   "kind": "eth",
-   "to": "0xF221D52D28dfbb731919fa9bac1B4D219B2bC83D",
-   "from": "0xF221D52D28dfbb731919fa9bac1B4D219B2bC83D",
-   "amount": "24.825",
-   "wei": "24825000000000000000",
-   "symbol": "ETH"
-  },
-  {
    "hash": "0xfa41471beffd06826785ed73cc45a8793b8b9fb54e11af0753dff589638c48cf",
    "proveTx": "0x4a9fc80ce6a6f4d12599ade9a9b5d9658a73e79691d128a82ab553ee6d8a9221",
    "provedAt": 1795694700,
@@ -458,32 +406,6 @@
    "symbol": "ETH"
   },
   {
-   "hash": "0xeb93bb124553accc499dd61362588855692b277eda1167c2a41a2a702d58d62b",
-   "proveTx": "0x499b1c30695c708fbdc0104b44b61e2925696055c6b7c3da8b0ca2941227a831",
-   "provedAt": 1795783140,
-   "prover": "0x3610dc9d74d8f6e090fc39dc7c06d07cd3c44446",
-   "sender": "0x4200000000000000000000000000000000000007",
-   "kind": "eth",
-   "to": "0x3610dC9D74d8f6e090Fc39DC7c06D07cD3c44446",
-   "from": "0x3610dC9D74d8f6e090Fc39DC7c06D07cD3c44446",
-   "amount": "1",
-   "wei": "1000000000000000000",
-   "symbol": "ETH"
-  },
-  {
-   "hash": "0x638d9a7a3a747118c566e53c2ebe09d5e1b7c0c48963fe92aad9f54a72bd6597",
-   "proveTx": "0x2aeb40bbbca8a1647310017320c6cc17fc8095d1655fab488f3f54ea236cd72a",
-   "provedAt": 1795799208,
-   "prover": "0x65587237b2da6dd70787acd27b277eeabbfcfde2",
-   "sender": "0x4200000000000000000000000000000000000007",
-   "kind": "eth",
-   "to": "0x65587237B2Da6dd70787AcD27b277eeAbBfcFde2",
-   "from": "0x65587237B2Da6dd70787AcD27b277eeAbBfcFde2",
-   "amount": "50",
-   "wei": "50000000000000000000",
-   "symbol": "ETH"
-  },
-  {
    "hash": "0xa5d7eb9951842b29153648caae94b02283559ddfc5a1f48eaf0bdc31bdafaf2e",
    "proveTx": "0x803e00c3b0b7b8ae3a4409d437ebc18ca378b8bcdb07fe1aa75e158a2f08f5b1",
    "provedAt": 1795805580,
@@ -497,19 +419,6 @@
    "symbol": "ETH"
   },
   {
-   "hash": "0x9b82f49dad0facc87749619e635134b51f2f5933472662cf1bd4952316bde605",
-   "proveTx": "0xeeefbe4e064e103e6525e07afabf063fcbd2ea4edbbfd3778e3086981396a19b",
-   "provedAt": 1795806336,
-   "prover": "0x21e2d3a43cdae8ab7a6669a214c0c006aed9bff2",
-   "sender": "0x4200000000000000000000000000000000000007",
-   "kind": "eth",
-   "to": "0x21E2D3A43cdae8AB7a6669A214c0c006aED9bff2",
-   "from": "0x21E2D3A43cdae8AB7a6669A214c0c006aED9bff2",
-   "amount": "0.44",
-   "wei": "440000000000000000",
-   "symbol": "ETH"
-  },
-  {
    "hash": "0x65ea8c4b8913e0fac10174213bf4773925a112b0cab66e5a586c8e76803f0cf4",
    "proveTx": "0x51690a41508f1753846c078eaecb25dfc0369a4f595b5001e847e96b13380dba",
    "provedAt": 1795809912,
@@ -518,45 +427,6 @@
    "kind": "eth",
    "to": "0x537468dD334a4CB7D749e960672aA37Cb1945455",
    "from": "0x537468dD334a4CB7D749e960672aA37Cb1945455",
-   "amount": "1",
-   "wei": "1000000000000000000",
-   "symbol": "ETH"
-  },
-  {
-   "hash": "0x2194ed258195a9f30a9fe576214cf1fcec658d453bc6cae13c1b712e69db87ec",
-   "proveTx": "0x5fe4ea2dc842ad971d9a821cd0fc4ab8c0f176caa944200c50e362463d6dfe2e",
-   "provedAt": 1795815192,
-   "prover": "0xa236c56f8655b4d3971183d593b4537a2fb869bb",
-   "sender": "0x4200000000000000000000000000000000000007",
-   "kind": "eth",
-   "to": "0xA236C56F8655B4D3971183D593B4537a2fB869BB",
-   "from": "0xA236C56F8655B4D3971183D593B4537a2fB869BB",
-   "amount": "17.586461730242131091",
-   "wei": "17586461730242131091",
-   "symbol": "ETH"
-  },
-  {
-   "hash": "0x5f165dcba47d7dd9435ba74352d3db369c6e42b4aed825348391c566eb217beb",
-   "proveTx": "0xaadeee744f087306c04953a45ae3cccfeb31a344398f4339263ed1cf96d3dcf4",
-   "provedAt": 1795821192,
-   "prover": "0x66288f6435a7212a2d0ed597797befdce47849d0",
-   "sender": "0x4200000000000000000000000000000000000007",
-   "kind": "eth",
-   "to": "0x66288F6435A7212a2d0ed597797bEfDce47849d0",
-   "from": "0x66288F6435A7212a2d0ed597797bEfDce47849d0",
-   "amount": "0.225930476758256143",
-   "wei": "225930476758256143",
-   "symbol": "ETH"
-  },
-  {
-   "hash": "0x53c092b74e456afb5c7f870ba62798d639dc97ca154063b854b437983aab8194",
-   "proveTx": "0x80fc0d962639dd9c80c1cfe5c0c2d8bda3306d5b3be0cbabbcf59b3e8b81bfaa",
-   "provedAt": 1795833840,
-   "prover": "0xae376f9bc02517f10eab51c71a007c8cb7a68cba",
-   "sender": "0x4200000000000000000000000000000000000007",
-   "kind": "eth",
-   "to": "0xaE376F9bC02517F10EaB51c71A007c8cb7a68cba",
-   "from": "0xaE376F9bC02517F10EaB51c71A007c8cb7a68cba",
    "amount": "1",
    "wei": "1000000000000000000",
    "symbol": "ETH"
@@ -598,19 +468,6 @@
    "from": "0x8d15f64212B0F1700d9cEAF35F95bbC06ccf2b44",
    "amount": "0.141469255370486965",
    "wei": "141469255370486965",
-   "symbol": "ETH"
-  },
-  {
-   "hash": "0x92143428be35cd7b95b24d870a21a3a9e7aa7ba08df4d7ff4540dd435a50305e",
-   "proveTx": "0xebd6250e22286013d0e8a37f99b9a9365675edb5e2eed7455a6d0297d952b79d",
-   "provedAt": 1795855896,
-   "prover": "0xdd25623cd8ea77745d186b0eef6d685af4fcfdc4",
-   "sender": "0x4200000000000000000000000000000000000007",
-   "kind": "eth",
-   "to": "0xdd25623cD8eA77745d186b0eEF6D685AF4fCfdc4",
-   "from": "0xdd25623cD8eA77745d186b0eEF6D685AF4fCfdc4",
-   "amount": "293",
-   "wei": "293000000000000000000",
    "symbol": "ETH"
   },
   {
@@ -1026,19 +883,6 @@
    "from": "0xb335fb63efEF2C9BcA476B4BE90C57c2bF00CdEb",
    "amount": "6",
    "wei": "6000000000000000000",
-   "symbol": "ETH"
-  },
-  {
-   "hash": "0x359dd455c62c57c207b939c699f6f8897a45253c69510f62610045603e35dcc9",
-   "proveTx": "0x86d4599bb6e8f105e07129c26ea8ef222a5a05e972114e2875b87237365c48b1",
-   "provedAt": 1796095860,
-   "prover": "0xe7ddab7d6d8ae9ed4b50d06b6439934170806258",
-   "sender": "0x4200000000000000000000000000000000000007",
-   "kind": "eth",
-   "to": "0xE7dDAb7D6D8Ae9ed4b50D06B6439934170806258",
-   "from": "0xE7dDAb7D6D8Ae9ed4b50D06B6439934170806258",
-   "amount": "2",
-   "wei": "2000000000000000000",
    "symbol": "ETH"
   },
   {
@@ -2222,6 +2066,70 @@
    "from": "0xC2d019aaA92a640E5376913cE0a5812a661D90C6",
    "amount": "0.2",
    "wei": "200000000000000000",
+   "symbol": "ETH"
+  },
+  {
+   "hash": "0x7b9531ebc6c8c663d394c992c5aca552bbb92adb81efdb3f7e6dbf0a0fc11f1b",
+   "proveTx": "0xf8a347d569b6a54b6a76d3e97b2b5049129aa24b0fe3eeeb5e238ac13f0cb8cb",
+   "provedAt": 1796247336,
+   "prover": "0x5a8ed49ae89512aa15c87d77d8cc0aec322c3874",
+   "sender": "0x4200000000000000000000000000000000000007",
+   "kind": "eth",
+   "to": "0x5a8ED49Ae89512Aa15c87D77D8cc0aec322C3874",
+   "from": "0x5a8ED49Ae89512Aa15c87D77D8cc0aec322C3874",
+   "amount": "5.5",
+   "wei": "5500000000000000000",
+   "symbol": "ETH"
+  },
+  {
+   "hash": "0xf20e5f14225f4d2f4d9e03cead437cb3f9e6dbfc32322f138e786e868b7bf954",
+   "proveTx": "0x4659daf3efd8bd39fea4b046cb607a42abfcedb1b36b458669ac2bd346494f3c",
+   "provedAt": 1796253960,
+   "prover": "0xa7495faeba4fb367972dc83485ea507e9909b470",
+   "sender": "0xa7495FaEbA4fB367972dC83485eA507E9909B470",
+   "kind": "plain",
+   "to": "0xa7495FaEbA4fB367972dC83485eA507E9909B470",
+   "amount": "0.002",
+   "wei": "2000000000000000",
+   "symbol": "ETH"
+  },
+  {
+   "hash": "0x45bc97d3db6efd6eaa69c12876e5f3ee12094947fb780f9c4acdf470ff0e63e8",
+   "proveTx": "0x4000396c03298ad68c672230e5c2269969c4bf751eba76613b77879ba3907d20",
+   "provedAt": 1796253972,
+   "prover": "0xa7495faeba4fb367972dc83485ea507e9909b470",
+   "sender": "0x4200000000000000000000000000000000000007",
+   "kind": "eth",
+   "to": "0xa7495FaEbA4fB367972dC83485eA507E9909B470",
+   "from": "0xa7495FaEbA4fB367972dC83485eA507E9909B470",
+   "amount": "0.003",
+   "wei": "3000000000000000",
+   "symbol": "ETH"
+  },
+  {
+   "hash": "0x6d5e3f1159c1a1f6afc7f547ab87f1e179c73b32bd9a16005420705c5f60cc8b",
+   "proveTx": "0xb63d82efa459173ea74462ba84792ea4ac8fd30cdbbc73e71ba1c19ce0453c96",
+   "provedAt": 1796272572,
+   "prover": "0x4c5af1c7da3a6da2fe93caf48b631bf8649966cf",
+   "sender": "0x4200000000000000000000000000000000000007",
+   "kind": "eth",
+   "to": "0x4C5Af1c7da3A6da2fe93CAF48B631bf8649966Cf",
+   "from": "0x4C5Af1c7da3A6da2fe93CAF48B631bf8649966Cf",
+   "amount": "1.000754644662303817",
+   "wei": "1000754644662303817",
+   "symbol": "ETH"
+  },
+  {
+   "hash": "0xb566cc22649700aa1095aaa52f45d473f9d7d848791e53999e1dcc8e951c6ae5",
+   "proveTx": "0x80a2c5cc1d1a9490d06c26b43aa8ed17ef418934332997cb4b50e3b7a11df18b",
+   "provedAt": 1796274804,
+   "prover": "0x65587237b2da6dd70787acd27b277eeabbfcfde2",
+   "sender": "0x4200000000000000000000000000000000000007",
+   "kind": "eth",
+   "to": "0x65587237B2Da6dd70787AcD27b277eeAbBfcFde2",
+   "from": "0x65587237B2Da6dd70787AcD27b277eeAbBfcFde2",
+   "amount": "100",
+   "wei": "100000000000000000000",
    "symbol": "ETH"
   }
  ]

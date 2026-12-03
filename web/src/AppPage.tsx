@@ -8,7 +8,7 @@ import { reasonText, type FeedItem, type StuckEntry } from "./desk";
 import { useFeed } from "./feed";
 import { Link, navigate, useLocation } from "./router";
 import { ChainBadge, Ext } from "./ui";
-import { appLink, fmtAge, fmtAmount, fmtDuration, isHash, short, shortAddr, txUrl } from "./util";
+import { appLink, fmtAge, fmtAmount, fmtDuration, fmtTime, isHash, short, shortAddr, txUrl } from "./util";
 import { describe, findAdopted, findLanded, findProveTx, readStatus, resolveInput, UserError, type Landed, type Meaning, type Resolved, type Status } from "./withdrawal";
 
 type Tab = "check" | "stuck" | "activity";
@@ -57,9 +57,14 @@ function useWithdrawal(w: string) {
       if (s.finalized && !finalizedRef.current) {
         finalizedRef.current = true;
         findLanded(r.cfg, r.hash, s.provenAt)
-          .then((l) => resolvedRef.current === r && setLanded(l))
-          .catch(() => undefined)
-          .finally(() => resolvedRef.current === r && setLandedLooked(true));
+          .then((l) => {
+            if (resolvedRef.current !== r) return;
+            setLanded(l);
+            setLandedLooked(true);
+          })
+          .catch(() => {
+            if (resolvedRef.current === r) finalizedRef.current = false; // try again on the next poll
+          });
       }
     } catch {
       if (resolvedRef.current === r) setStatusError("The Ethereum Sepolia nodes did not answer. Trying again shortly.");
@@ -107,12 +112,18 @@ function useWithdrawal(w: string) {
 
   // Poll every 15 seconds until it lands.
   useEffect(() => {
-    if (load.k !== "ready" || status?.finalized) return;
+    if (load.k !== "ready" || status?.finalized && landedLooked) return;
     const t = setInterval(() => void refresh(), POLL_MS);
     return () => clearInterval(t);
-  }, [load.k, status?.finalized, refresh]);
+  }, [load.k, status?.finalized, landedLooked, refresh]);
 
-  return { load, meaning, status, statusError, landed, landedLooked, proveTx, adoptedTx, refresh };
+  // After the user's own rescue, look the rescue transaction up again.
+  const changed = useCallback(() => {
+    linksFor.current = null;
+    void refresh();
+  }, [refresh]);
+
+  return { load, meaning, status, statusError, landed, landedLooked, proveTx, adoptedTx, changed };
 }
 
 // ---------- The page ----------
@@ -254,7 +265,7 @@ function CheckTab({ w, desks }: { w: string; desks: Record<ChainKey, DeskData> }
           proveTx={wd.proveTx}
           adoptedTx={wd.adoptedTx}
           lastDesk={lastDesk}
-          onChanged={wd.refresh}
+          onChanged={wd.changed}
         />
       )}
       {(wd.load.k === "idle" || wd.load.k === "error") && <Examples />}
@@ -305,17 +316,21 @@ function StuckTab() {
   const rows: StuckRow[] = keys.flatMap((k) => (sources[k].open ?? []).map((e) => ({ ...e, chain: k })));
   const isReady = (r: StuckRow) => sources[r.chain].ready?.[r.hash];
   rows.sort((a, b) => {
+    const q = Number(isReady(b) === true) - Number(isReady(a) === true);
+    if (q) return q; // the ones that can be finished now come first
     if (byAge) return a.provedAt - b.provedAt;
     const d = BigInt(b.wei ?? "0") - BigInt(a.wei ?? "0");
     return d > 0n ? 1 : d < 0n ? -1 : a.provedAt - b.provedAt;
   });
   const shown = all ? rows : rows.slice(0, TOP);
   const readyCount = rows.filter((r) => isReady(r) === true).length;
+  const readyKnown = keys.every((k) => sources[k].ready || sources[k].error);
+  const snapshot = Math.min(...keys.map((k) => sources[k].file?.generatedAt ?? Infinity));
 
   return (
     <section aria-labelledby="stuck-h">
       <div className="block-head">
-        <h2 id="stuck-h">Withdrawals that were proven and then forgotten</h2>
+        <h2 id="stuck-h">Proven, and waiting for someone to finish them</h2>
         <div className="seg" role="group" aria-label="Filter by chain">
           {(["all", "base", "unichain"] as const).map((f) => (
             <button key={f} className={`seg-b${filter === f ? " on" : ""}`} aria-pressed={filter === f} onClick={() => { setFilter(f); setAll(false); }}>
@@ -325,19 +340,20 @@ function StuckTab() {
         </div>
       </div>
       <p className="lede">
-        Open one to see where it stands and rescue it.{" "}
-        {!loading && rows.length > 0 && (
+        {!loading && rows.length > 0 && readyKnown && (
           <>
-            <span className="num">{rows.length}</span> open, <span className="num">{readyCount}</span> ready to rescue right now.
+            <strong><span className="num">{readyCount}</span> can be finished right now, and nobody has.</strong> Another{" "}
+            <span className="num">{rows.length - readyCount}</span> are still inside the bridge's normal waiting period.{" "}
           </>
         )}
+        Open one to see where it stands.
       </p>
       {errors.map((k) => (
         <p key={k} className="error" role="alert">{sources[k].error}</p>
       ))}
       {loading && errors.length < keys.length ? (
         <p className="muted" role="status">Checking each one against its bridge, live...</p>
-      ) : rows.length === 0 ? (
+      ) : rows.length === 0 ? errors.length > 0 ? null : (
         <p className="muted">Everything in the snapshot has been finished. Nothing is stuck there right now.</p>
       ) : (
         <>
@@ -372,7 +388,7 @@ function StuckTab() {
             </button>
           )}
           <p className="muted note">
-            Snapshot of proofs from the last {base.file?.days ?? uni.file?.days ?? 14} days. Whether each one is still unfinished, and whether the bridge says it is
+            Snapshot of proofs from the last {base.file?.days ?? uni.file?.days ?? 14} days{Number.isFinite(snapshot) && <>, taken {fmtTime(snapshot)}</>}. Whether each one is still unfinished, and whether the bridge says it is
             ready, is checked live in your browser right now.
           </p>
         </>

@@ -86,6 +86,19 @@ export async function adopt(cfg: ChainCfg, wtx: WTx): Promise<Hex> {
   }
 }
 
+/** Waits for a sent transaction and only returns if that same transaction succeeded. */
+export async function confirmed(tx: Hex): Promise<void> {
+  let r;
+  let replaced = false;
+  try {
+    r = await eth.waitForTransactionReceipt({ hash: tx, onReplaced: (x) => (replaced = x.reason !== "repriced") });
+  } catch {
+    throw new WalletError("Sent, but this page could not confirm it. Check the transaction in your wallet before trying again.");
+  }
+  if (replaced) throw new WalletError("That transaction was replaced or cancelled in your wallet, so it did not go through.");
+  if (r.status !== "success") throw new WalletError("The transaction was included but it failed on chain, so nothing changed. The withdrawal may already be finished.");
+}
+
 export async function topUp(cfg: ChainCfg, amountWei: bigint): Promise<Hex> {
   const { client, account } = await connect();
   try {

@@ -9,10 +9,10 @@ import {
   type Address,
   type Hex,
 } from "viem";
-import { bridgeAbi, deskAbi, erc20Abi, eth, gameAbi, l2, passerAbi, portalAbi, reactive, reactiveAbi } from "./chain";
+import { bridgeAbi, deskAbi, erc20Abi, eth, gameAbi, l2, messengerAbi, passerAbi, portalAbi, reactive, reactiveAbi } from "./chain";
 import { CHAIN_LIST, L2_MESSAGE_PASSER, L2_MESSENGER, estimateReady, type ChainCfg } from "./config";
 import { scanDeskCached } from "./desk";
-import { trimNum } from "./util";
+import { isRevert, short, trimNum } from "./util";
 
 const MAX_RELAY_BYTES = 768;
 const MIN_PLAIN_ETH = 1_000_000_000_000_000n; // 0.001 ETH
@@ -122,6 +122,9 @@ export async function resolveInput(txHash: Hex): Promise<Resolved> {
 
 // ---------- What the withdrawal actually does ----------
 
+/** The standard bridge on every OP-stack L2. */
+const L2_BRIDGE = "0x4200000000000000000000000000000000000010";
+
 export type Meaning = {
   kind: "eth" | "erc20" | "plain" | "bridge-message";
   from?: Address;
@@ -137,9 +140,13 @@ export async function describe(cfg: ChainCfg, w: WTx): Promise<Meaning> {
   try {
     const relay = decodeFunctionData({ abi: bridgeAbi, data: w.data });
     if (relay.functionName === "relayMessage") {
+      // Anyone can send a message that looks like a bridge payout. Only the bridge's own messages are read as one.
+      const genuine = w.sender.toLowerCase() === L2_MESSENGER.toLowerCase() && relay.args[1].toLowerCase() === L2_BRIDGE;
+      if (!genuine) return { kind: "bridge-message", to: w.target };
       const inner = decodeFunctionData({ abi: bridgeAbi, data: relay.args[5] });
       if (inner.functionName === "finalizeBridgeETH") {
         const [from, to, amount] = inner.args;
+        if (amount !== w.value) return { kind: "bridge-message", to: w.target };
         return { kind: "eth", from, to, amount: `${trimNum(formatEther(amount))} ETH` };
       }
       if (inner.functionName === "finalizeBridgeERC20") {
@@ -150,7 +157,7 @@ export async function describe(cfg: ChainCfg, w: WTx): Promise<Meaning> {
             eth.readContract({ address: token, abi: erc20Abi, functionName: "symbol" }),
             eth.readContract({ address: token, abi: erc20Abi, functionName: "decimals" }),
           ]);
-          shown = `${trimNum(formatUnits(amount, dec))} ${sym}`;
+          shown = `${trimNum(formatUnits(amount, dec))} ${sym.replace(/[^\x21-\x7e]/g, "").slice(0, 12)} (token ${short(token)})`;
         } catch {
           /* unknown token, keep raw units */
         }
@@ -165,17 +172,16 @@ export async function describe(cfg: ChainCfg, w: WTx): Promise<Meaning> {
 
 // ---------- Live status ----------
 
-export type Game = { createdAt?: number; status?: number; resolvedAt?: number };
 export type Job = { status: number; attempts: number; readyAt: number };
 
 export type Status = {
-  checkedAt: number;
   finalized: boolean;
+  /** For bridge messages: whether the inner payout went through. Undefined when it does not apply or could not be read. */
+  delivered?: boolean;
   proven: boolean;
   proofCount: number;
   prover?: Address;
   provenAt?: number;
-  game?: Game;
   /** Estimated time the bridge allows the finish. An estimate only: `ready` is the truth. */
   estReady: number | null;
   ready: boolean | null; // null when it cannot be known
@@ -185,13 +191,6 @@ export type Status = {
   checkError?: boolean;
 };
 
-function walkNames(e: unknown, names: string[]): boolean {
-  const walk = (e as { walk?: (f: (x: unknown) => boolean) => unknown })?.walk;
-  return !!walk?.call(e, (x) => names.includes((x as { name?: string })?.name ?? ""));
-}
-
-const isRevert = (e: unknown) => walkNames(e, ["ContractFunctionRevertedError", "ContractFunctionZeroDataError"]);
-
 export async function readStatus(cfg: ChainCfg, w: WTx, hash: Hex): Promise<Status> {
   const [finalized, n] = await Promise.all([
     eth.readContract({ address: cfg.portal, abi: portalAbi, functionName: "finalizedWithdrawals", args: [hash] }),
@@ -199,7 +198,6 @@ export async function readStatus(cfg: ChainCfg, w: WTx, hash: Hex): Promise<Stat
   ]);
 
   const s: Status = {
-    checkedAt: Math.floor(Date.now() / 1000),
     finalized,
     proven: n > 0n,
     proofCount: Number(n),
@@ -244,17 +242,8 @@ export async function readStatus(cfg: ChainCfg, w: WTx, hash: Hex): Promise<Stat
     if (proof.status === "fulfilled") {
       const [gameAddr, ts] = proof.value;
       s.provenAt = Number(ts);
-      const r = await Promise.allSettled([
-        eth.readContract({ address: gameAddr, abi: gameAbi, functionName: "createdAt" }),
-        eth.readContract({ address: gameAddr, abi: gameAbi, functionName: "status" }),
-        eth.readContract({ address: gameAddr, abi: gameAbi, functionName: "resolvedAt" }),
-      ]);
-      s.game = {
-        createdAt: r[0].status === "fulfilled" ? Number(r[0].value) : undefined,
-        status: r[1].status === "fulfilled" ? Number(r[1].value) : undefined,
-        resolvedAt: r[2].status === "fulfilled" ? Number(r[2].value) : undefined,
-      };
-      s.estReady = estimateReady(cfg.key, s.provenAt, s.game.createdAt);
+      const createdAt = await eth.readContract({ address: gameAddr, abi: gameAbi, functionName: "createdAt" }).then(Number, () => undefined);
+      s.estReady = estimateReady(cfg.key, s.provenAt, createdAt);
     }
     // A revert means "not ready yet". A network failure is a different thing and is reported as such.
     if (check.status === "fulfilled") s.ready = true;
@@ -262,8 +251,17 @@ export async function readStatus(cfg: ChainCfg, w: WTx, hash: Hex): Promise<Stat
     else s.checkError = true;
   })();
 
+  const deliveredP = (async () => {
+    if (!finalized || w.target.toLowerCase() !== cfg.l1Messenger.toLowerCase()) return;
+    try {
+      s.delivered = await eth.readContract({ address: cfg.l1Messenger, abi: messengerAbi, functionName: "successfulMessages", args: [keccak256(w.data)] });
+    } catch {
+      /* unknown, the portal's own flag is used */
+    }
+  })();
+
   s.inScope = await scopeP;
-  await Promise.all([jobP, proofP]);
+  await Promise.all([jobP, proofP, deliveredP]);
   return s;
 }
 

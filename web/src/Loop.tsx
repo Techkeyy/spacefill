@@ -10,7 +10,7 @@ type Stage = { id: string; lane: Lane; title: string; sub: string; detail: strin
 const STAGES: Stage[] = [
   { id: "mp", lane: "l2", title: "MessagePassed", sub: "withdrawal starts", detail: "The withdrawal starts on the L2 (Base or Unichain). The L2 message passer emits MessagePassed." },
   { id: "pv", lane: "eth", title: "WithdrawalProven", sub: "the step you do", detail: "The owner proves it on Ethereum. The bridge portal emits WithdrawalProven. This is the one step Spacefill does not do." },
-  { id: "rx", lane: "lasna", title: "react() + cron", sub: "SpacefillReactive", detail: "SpacefillReactive on Reactive Lasna hears both events in react(), then a cron tick checks the safety window and asks for a callback." },
+  { id: "rx", lane: "lasna", title: "react() + cron", sub: "SpacefillReactive", detail: "SpacefillReactive on Reactive Lasna hears both events in react(), then a cron tick finds the jobs that are due and asks for a callback. The Desk asks the bridge whether it is ready." },
   { id: "cb", lane: "eth", title: "callback", sub: "SpacefillDesk", detail: "The Reactive callback proxy calls SpacefillDesk on Sepolia." },
   { id: "fz", lane: "eth", title: "finalize", sub: "portal pays owner", detail: "The Desk calls finalizeWithdrawalTransactionExternalProof on the portal. The funds go from the bridge straight to the owner." },
   { id: "wf", lane: "lasna", title: "WithdrawalFinalized", sub: "job closes", detail: "The portal emits WithdrawalFinalized. SpacefillReactive hears it and closes the job." },

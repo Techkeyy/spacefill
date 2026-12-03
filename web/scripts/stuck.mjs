@@ -1,6 +1,6 @@
-// Scans the Base Sepolia portal on Sepolia for withdrawals that were proven but never finalized.
-// Usage: node scripts/stuck.mjs [days=14]
-// Writes public/stuck.json. Uses public RPCs only, no keys.
+// Scans an OP-stack portal on Sepolia for withdrawals that were proven but not finalized.
+// Usage: node scripts/stuck.mjs [base|unichain|all] [days=14]
+// Writes public/stuck-base.json and public/stuck-unichain.json. Uses public RPCs only, no keys.
 import { writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";

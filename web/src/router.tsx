@@ -19,9 +19,8 @@ export function normalizeUrl() {
   }
 }
 
-export function navigate(to: string, opts?: { replace?: boolean }) {
-  if (opts?.replace) window.history.replaceState({}, "", to);
-  else window.history.pushState({}, "", to);
+export function navigate(to: string) {
+  window.history.pushState({}, "", to);
   window.dispatchEvent(new Event(EVT));
   window.scrollTo({ top: 0 });
 }

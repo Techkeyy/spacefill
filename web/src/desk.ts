@@ -1,6 +1,7 @@
 import { decodeAbiParameters, parseAbiItem, type Address, type Hex } from "viem";
 import { eth, portalAbi, proxyAbi } from "./chain";
 import { CALLBACK_PROXY, type ChainCfg, type ChainKey } from "./config";
+import { isRevert } from "./util";
 
 export type Pool = { balance: bigint; debt: bigint };
 
@@ -38,7 +39,7 @@ export type FeedItem = {
 const CHUNK = 5000n;
 const MAX_CHUNKS = 80; // about 400k blocks, roughly 55 days
 
-export type DeskScan = { events: FeedItem[]; complete: boolean };
+export type DeskScan = { events: FeedItem[] };
 
 /** Every Desk event since the deploy block, newest first. Scans in a few parallel ranges. */
 async function retry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
@@ -57,7 +58,9 @@ async function retry<T>(fn: () => Promise<T>, tries = 3): Promise<T> {
 export async function scanDesk(cfg: ChainCfg): Promise<DeskScan> {
   const head = await retry(() => eth.getBlockNumber());
   const ranges: [bigint, bigint][] = [];
-  for (let from = cfg.deskDeployBlock; from <= head && ranges.length < MAX_CHUNKS; from += CHUNK) {
+  // If the history ever outgrows the cap, keep the newest part.
+  const floor = head - CHUNK * BigInt(MAX_CHUNKS) + 1n;
+  for (let from = floor > cfg.deskDeployBlock ? floor : cfg.deskDeployBlock; from <= head; from += CHUNK) {
     ranges.push([from, from + CHUNK - 1n > head ? head : from + CHUNK - 1n]);
   }
   const items: FeedItem[] = [];
@@ -95,7 +98,7 @@ export async function scanDesk(cfg: ChainCfg): Promise<DeskScan> {
     }
   }
   items.sort((a, b) => (a.block === b.block ? b.logIndex - a.logIndex : Number(b.block - a.block)));
-  return { events: items, complete: ranges.length < MAX_CHUNKS };
+  return { events: items };
 }
 
 const scanCache = new Map<ChainKey, { at: number; p: Promise<DeskScan> }>();
@@ -151,6 +154,8 @@ export async function checkFinalized(cfg: ChainCfg, hashes: Hex[]): Promise<Reco
     allowFailure: true,
     contracts: hashes.map((h) => ({ address: cfg.portal, abi: portalAbi, functionName: "finalizedWithdrawals", args: [h] }) as const),
   });
+  // With allowFailure a dead RPC comes back as a failure per item, not as a throw.
+  if (hashes.length > 0 && res.every((r) => r.status === "failure")) throw new Error("bridge unreachable");
   const out: Record<string, boolean> = {};
   res.forEach((r, i) => {
     if (r.status === "success") out[hashes[i]] = r.result as boolean;
@@ -166,9 +171,12 @@ export async function checkReady(cfg: ChainCfg, items: { hash: Hex; prover: Addr
     contracts: items.map((e) => ({ address: cfg.portal, abi: portalAbi, functionName: "checkWithdrawal", args: [e.hash, e.prover] }) as const),
   });
   const out: Record<string, boolean> = {};
+  // Only a real revert means "not ready". A network failure leaves the answer unknown.
   res.forEach((r, i) => {
-    out[items[i].hash] = r.status === "success";
+    if (r.status === "success") out[items[i].hash] = true;
+    else if (isRevert(r.error)) out[items[i].hash] = false;
   });
+  if (Object.keys(out).length === 0) throw new Error("bridge unreachable");
   return out;
 }
 

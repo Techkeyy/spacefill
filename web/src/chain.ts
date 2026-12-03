@@ -36,7 +36,6 @@ export const portalAbi = parseAbi([
   "function proofSubmitters(bytes32, uint256) view returns (address)",
   "function provenWithdrawals(bytes32, address) view returns (address disputeGameProxy, uint64 timestamp)",
   "function checkWithdrawal(bytes32, address) view",
-  "event WithdrawalFinalized(bytes32 indexed withdrawalHash, bool success)",
   `function proveWithdrawalTransaction(${tuple} _tx, uint256 _disputeGameIndex, (bytes32 version, bytes32 stateRoot, bytes32 messagePasserStorageRoot, bytes32 latestBlockhash) _outputRootProof, bytes[] _withdrawalProof)`,
 ]);
 
@@ -46,9 +45,9 @@ export const passerAbi = parseAbi([
 
 export const gameAbi = parseAbi([
   "function createdAt() view returns (uint64)",
-  "function status() view returns (uint8)",
-  "function resolvedAt() view returns (uint64)",
 ]);
+
+export const messengerAbi = parseAbi(["function successfulMessages(bytes32) view returns (bool)"]);
 
 export const bridgeAbi = parseAbi([
   "function relayMessage(uint256 _nonce, address _sender, address _target, uint256 _value, uint256 _minGasLimit, bytes _message)",

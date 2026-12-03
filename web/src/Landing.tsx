@@ -103,11 +103,11 @@ function LiveStrip({ desks }: { desks: ReturnType<typeof useDesks> }) {
               </dd>
             </div>
             <div>
-              <dt>Stuck right now</dt>
+              <dt>Ready, and nobody finished them</dt>
               <dd className="num">
-                {stuckBase.open && stuckUni.open ? (
+                {stuckBase.ready && stuckUni.ready ? (
                   <>
-                    {stuckBase.open.length + stuckUni.open.length} <span className="unit">across both chains</span>
+                    {[stuckBase.ready, stuckUni.ready].flatMap((r) => Object.values(r)).filter(Boolean).length} <span className="unit">across both chains</span>
                   </>
                 ) : stuckBase.error || stuckUni.error ? (
                   <span className="muted">Unavailable</span>
@@ -242,7 +242,7 @@ function Proof({ desks }: { desks: ReturnType<typeof useDesks> }) {
         <p className="eyebrow">Live proof</p>
         <h2 id="proof-h" className="sec-title">Real withdrawals, finished and paid out.</h2>
         <p className="sec-lede">
-          Each row is a Landed event from a Desk contract, read live from Sepolia. These are other people's withdrawals. Anyone can send the one rescue call, and after it no key of ours is involved.
+          Each row is a Landed event from a Desk contract, read live from Sepolia. Every rescue here was for a stranger. Our own two small test withdrawals, 0.002 and 0.003 ETH, join the list when they land. Anyone can send the one rescue call, and after it no key of ours is involved.
         </p>
         {error && !rows ? (
           <p className="error" role="alert">Could not read the Desks right now. It will retry.</p>

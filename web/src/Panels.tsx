@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatEther, parseEther, type Hex } from "viem";
-import { eth } from "./chain";
 import { POLL_MS, type ChainCfg } from "./config";
 import { readPool, type Pool } from "./desk";
 import { ChainBadge, Ext } from "./ui";
 import { addrUrl, short, txUrl } from "./util";
-import { topUp, WalletError } from "./wallet";
+import { confirmed, topUp, WalletError } from "./wallet";
 
 /** The sponsor pool of one Desk: balance, debt and a top up. */
 export function PoolPanel({ cfg }: { cfg: ChainCfg }) {
@@ -43,11 +42,11 @@ export function PoolPanel({ cfg }: { cfg: ChainCfg }) {
     try {
       const tx = await topUp(cfg, wei);
       setSt({ k: "sent", tx });
-      await eth.waitForTransactionReceipt({ hash: tx });
+      await confirmed(tx);
       setSt({ k: "done", tx });
       void load();
     } catch (e) {
-      setSt({ k: "error", msg: e instanceof WalletError ? e.message : "The top up did not go through. Nothing was sent." });
+      setSt({ k: "error", msg: e instanceof WalletError ? e.message : "Something went wrong. Check your wallet before trying again." });
     }
   }
 

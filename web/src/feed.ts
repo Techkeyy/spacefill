@@ -32,16 +32,20 @@ type Opts = { kinds: FeedItem["kind"][]; limit: number; chain?: ChainKey | "all"
  * Turns Desk events from both chains into display rows: amount and recipient from the Adopted tuple,
  * times from block timestamps. With `collapse`, a withdrawal that has landed shows only its Landed row.
  */
-export function useFeed(desks: Record<ChainKey, DeskData>, opts: Opts): { rows: Row[] | null; error: boolean; deployedEmpty: boolean } {
+export function useFeed(desks: Record<ChainKey, DeskData>, opts: Opts): { rows: Row[] | null; error: boolean } {
   const [rows, setRows] = useState<Row[] | null>(null);
   const b = desks.base.scan?.events;
   const u = desks.unichain.scan?.events;
-  const error = desks.base.error && desks.unichain.error;
   const { kinds, limit, chain = "all", collapse = true } = opts;
+  const error = chain === "all" ? desks.base.error && desks.unichain.error : desks[chain].error;
   const kindsKey = kinds.join(",");
 
   useEffect(() => {
-    if (!b && !u) return;
+    // Never show "nothing here" for a chain whose events have not been read yet.
+    if (chain === "all" ? !b && !u : !(chain === "base" ? b : u)) {
+      setRows(null);
+      return;
+    }
     let off = false;
     (async () => {
       const keys: ChainKey[] = chain === "all" ? ["base", "unichain"] : [chain];
@@ -112,5 +116,5 @@ export function useFeed(desks: Record<ChainKey, DeskData>, opts: Opts): { rows: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [b, u, kindsKey, limit, chain, collapse]);
 
-  return { rows, error, deployedEmpty: !!rows && rows.length === 0 };
+  return { rows, error };
 }

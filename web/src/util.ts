@@ -65,3 +65,11 @@ export function fmtClock(seconds: number): string {
 
 /** A decimal string trimmed for display: "119.99999475" becomes "120". */
 export const trimNum = (decimalString: string) => Number(decimalString).toLocaleString(undefined, { maximumSignificantDigits: 6 });
+
+/** True when a contract call reverted, false for network trouble. */
+function walkNames(e: unknown, names: string[]): boolean {
+  const walk = (e as { walk?: (f: (x: unknown) => boolean) => unknown })?.walk;
+  return !!walk?.call(e, (x) => names.includes((x as { name?: string })?.name ?? ""));
+}
+
+export const isRevert = (e: unknown) => walkNames(e, ["ContractFunctionRevertedError", "ContractFunctionZeroDataError"]);

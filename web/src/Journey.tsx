@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatEther, type Hex } from "viem";
-import { eth, reactive } from "./chain";
+import { reactive } from "./chain";
 import type { FeedItem } from "./desk";
 import { reasonText } from "./desk";
-import { adopt, hasWallet, WalletError } from "./wallet";
+import { adopt, confirmed, hasWallet, WalletError } from "./wallet";
 import { Addr, ChainBadge, Ext } from "./ui";
 import { fmtAge, fmtClock, fmtDuration, fmtTime, l2TxUrl, short, txUrl } from "./util";
 import type { Landed, Meaning, Resolved, Status } from "./withdrawal";
@@ -55,7 +55,7 @@ export default function Journey({ resolved, meaning, status, statusError, landed
   const job = s?.job ?? null;
   const scheduled = job?.status === 2;
   const closed = job?.status === 3;
-  const rescueAllowed = !!s && s.proven && !s.finalized && s.inScope && !scheduled && !closed;
+  const rescueAllowed = !!s && s.proven && !s.finalized && s.inScope && !s.jobError && !scheduled && !closed;
 
   // Headline: one sentence that says where this withdrawal stands.
   let headline = "Checking the chain";
@@ -68,11 +68,14 @@ export default function Journey({ resolved, meaning, status, statusError, landed
   } else if (s) {
     if (s.finalized) {
       const us = !!landed?.bySpacefill;
+      const undelivered = s.delivered === false || landed?.success === false;
       headline = us ? "Finished by Spacefill" : "Landed";
-      sub = us
-        ? "Nobody had to come back for it. The bridge paid the funds out to the recipient."
-        : "The bridge paid the funds out to the recipient.";
-      tone = "ok";
+      sub = undelivered
+        ? "The bridge finished it, but the recipient's side did not accept the message. It is waiting to be replayed on the bridge."
+        : us
+          ? "Nobody had to come back for it. The bridge paid the funds out to the recipient."
+          : "The bridge paid the funds out to the recipient.";
+      tone = undelivered ? "act" : "ok";
     } else if (!s.proven) {
       headline = "Not proven yet";
       sub = "Proving is the one step you still do yourself. Spacefill takes it from there.";
@@ -83,11 +86,15 @@ export default function Journey({ resolved, meaning, status, statusError, landed
       tone = "act";
     } else if (s.ready === false) {
       headline = "Waiting for the bridge safety window";
-      sub = scheduled ? "Spacefill has it scheduled and will finish it as soon as the bridge allows." : "Nothing to do right now.";
+      sub = scheduled
+        ? "Spacefill has it scheduled and will finish it once the bridge allows."
+        : rescueAllowed
+          ? "Not ready yet. You can queue it now, and Spacefill finishes it once the bridge allows."
+          : "Nothing to do right now.";
     } else if (s.ready === true) {
       if (scheduled) {
         headline = "Ready, Spacefill is finishing it";
-        sub = "Nothing more to do. It lands after Reactive's next check, which runs about every 18 minutes. This page updates by itself.";
+        sub = "Nothing more to do. Its next attempt is shown below, and this page updates by itself.";
       } else if (rescueAllowed) {
         headline = "Ready, and nobody has finished it";
         sub = "Rescue it and Spacefill finishes it for the owner.";
@@ -172,7 +179,7 @@ export default function Journey({ resolved, meaning, status, statusError, landed
             landed ? (
               <>
                 <p>
-                  {landed.success ? "Paid out to the recipient." : "Finished, but the bridge message is waiting to be replayed."}{" "}
+                  {landed.success && s.delivered !== false ? "Paid out to the recipient." : "Finished, but the bridge message is waiting to be replayed."}{" "}
                   {landed.bySpacefill ? <strong className="credit">Finished by Spacefill.</strong> : "Someone else finished it."}
                 </p>
                 <p className="muted">
@@ -372,8 +379,8 @@ function NextCheck({ readyAt, attempts, bridgeReady }: { readyAt: number; attemp
       </p>
     );
   }
-  // First tick that is both in the future and not before the job is due (jobs are due by 10 minute slot).
-  const due = Math.floor(readyAt / 600) * 600;
+  // First tick that is both in the future and not before the job is due.
+  const due = readyAt;
   let next = cron.last + cron.period;
   while (next < due) next += cron.period;
   const left = next - now;
@@ -381,8 +388,10 @@ function NextCheck({ readyAt, attempts, bridgeReady }: { readyAt: number; attemp
   return (
     <>
       <p className="est">
-        {left <= 0 || justRan ? (
-          "Reactive's check is running. The finish usually lands about a minute later."
+        {left < -240 ? (
+          "Could not read Reactive's latest check just now. Trying again shortly."
+        ) : left <= 0 || justRan ? (
+          bridgeReady ? "Reactive's check is running. The finish usually lands about a minute later." : "Reactive's check is running."
         ) : (
           <>
             <span className="clock num">{fmtClock(left)}</span> <span className="muted">until Reactive next checks this one, about {fmtTime(next)}</span>
@@ -390,7 +399,7 @@ function NextCheck({ readyAt, attempts, bridgeReady }: { readyAt: number; attemp
         )}
       </p>
       <p className="muted">
-        Spacefill has this one queued. {tries} {bridgeReady ? "The bridge is ready, so the next check should finish it." : "If the bridge is not ready by then, it tries again later."}
+        Spacefill has this one queued. {tries} {bridgeReady ? "The bridge is ready, so the next check should finish it." : "If the bridge is not ready by then, it tries again later. Retries are at most 6 hours apart."}
       </p>
     </>
   );
@@ -441,12 +450,12 @@ function Rescue({ resolved, onChanged }: { resolved: Resolved; onChanged: () => 
       const tx = await adopt(resolved.cfg, resolved.wtx);
       if (!alive.current) return;
       setSt({ k: "sent", tx });
-      await eth.waitForTransactionReceipt({ hash: tx });
+      await confirmed(tx);
       if (!alive.current) return;
       setSt({ k: "adopted", tx });
       onChanged();
     } catch (e) {
-      const we = e instanceof WalletError ? e : new WalletError("Something went wrong while waiting for the transaction. Check the explorer, then try again.");
+      const we = e instanceof WalletError ? e : new WalletError("Something went wrong. Check your wallet, then try again.");
       if (alive.current) setSt({ k: "error", msg: we.message, cancelled: we.cancelled });
     }
   }
@@ -455,7 +464,7 @@ function Rescue({ resolved, onChanged }: { resolved: Resolved; onChanged: () => 
     return (
       <div className="rescue" role="status">
         <p>
-          <strong>Spacefill picked it up.</strong> It lands after Reactive's next check, about every 18 minutes.{" "}
+          <strong>Spacefill picked it up.</strong> Reactive tries it at its next check, about every 18 minutes.{" "}
           <Ext href={txUrl("sepolia", st.tx)}>View your transaction</Ext>
         </p>
       </div>
